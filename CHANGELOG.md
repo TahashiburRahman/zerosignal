@@ -2,6 +2,13 @@
 
 All notable changes to ZeroSignal are documented in this file.
 
+## [v1.3.1] - 2026-12-28
+
+### Fixed
+- **BLE Advertising Code 1 (`ADVERTISE_FAILED_DATA_TOO_LARGE`):** Split the 128-bit Service UUID into the primary `advertiseData` packet (21 bytes) and the 10-byte protocol beacon into `scanResponseData` (28 bytes) to fit strictly inside the 31-byte legacy BLE advertising limit (previously 49 bytes combined). Added human-readable error messages, `ALREADY_STARTED` handling, and a UUID-only fallback retry.
+- **Website Download Fallback:** Pointed static HTML download links to `/releases/latest` instead of hardcoding a specific tag URL so the site never returns 404 before a new release finishes building.
+- **CI Release Tag Handling:** Updated `.github/workflows/android-build-release.yml` to resolve `tag_name` cleanly from `github.event.release.tag_name` or tag pushes.
+
 ## [v1.3.0] - 2026-12-28
 
 ### Added

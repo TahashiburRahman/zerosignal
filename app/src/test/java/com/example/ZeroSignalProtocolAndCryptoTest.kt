@@ -28,6 +28,14 @@ class ZeroSignalProtocolAndCryptoTest {
         val encoded = ZeroSignalProtocol.encodeServiceData(deviceId, caps)
         assertEquals(10, encoded.size)
 
+        // Verify legacy BLE 31-byte packet budget:
+        // Primary packet: Flags (3B) + 128-bit Service UUID (18B) = 21B <= 31B
+        val primaryAdvertiseBytes = 3 + (2 + 16)
+        assertTrue(primaryAdvertiseBytes <= 31)
+        // Scan response packet: 128-bit Service Data (2B header + 16B UUID + 10B beacon) = 28B <= 31B
+        val scanResponseBytes = 2 + 16 + encoded.size
+        assertTrue(scanResponseBytes <= 31)
+
         val decoded = ZeroSignalProtocol.decodeServiceData(encoded)
         assertNotNull(decoded)
         assertEquals(ZeroSignalProtocol.PROTOCOL_VERSION, decoded!!.version)

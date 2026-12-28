@@ -29,6 +29,7 @@
 
     if (sumAsset && sumAsset.browser_download_url) {
       checksumBtn.href = sumAsset.browser_download_url;
+      checksumBtn.textContent = "SHA256SUMS.txt";
       checksumBtn.classList.remove("hidden");
     }
   }

@@ -331,17 +331,25 @@ class BleTransportManager(
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .build()
 
-        // Only broadcast service UUID + non-sensitive 10-byte service data
+        // Legacy BLE limit is 31 bytes per packet:
+        // - Primary advertiseData: Flags (3B) + 128-bit Service UUID (18B) = 21 bytes (<= 31B)
+        // - Scan response packet: 128-bit Service Data (2B header + 16B UUID + 10B beacon) = 28 bytes (<= 31B)
+        val serviceUuid = ParcelUuid(ZeroSignalProtocol.SERVICE_UUID)
         val serviceData = ZeroSignalProtocol.encodeServiceData(localDeviceId, localCapabilities)
-        val data = AdvertiseData.Builder()
+        val advertiseData = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
             .setIncludeTxPowerLevel(false)
-            .addServiceUuid(ParcelUuid(ZeroSignalProtocol.SERVICE_UUID))
-            .addServiceData(ParcelUuid(ZeroSignalProtocol.SERVICE_UUID), serviceData)
+            .addServiceUuid(serviceUuid)
+            .build()
+        val scanResponseData = AdvertiseData.Builder()
+            .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
+            .addServiceData(serviceUuid, serviceData)
             .build()
 
+        usedAdvertiseFallback = false
         try {
-            leAdv.startAdvertising(settings, data, advertiseCallback)
+            leAdv.startAdvertising(settings, advertiseData, scanResponseData, advertiseCallback)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start BLE advertising", e)
             _transportStatus.update {
@@ -352,6 +360,30 @@ class BleTransportManager(
             }
         }
     }
+
+    @SuppressLint("MissingPermission")
+    private fun startUuidOnlyFallbackAdvertising() {
+        if (!BluetoothPermissionHelper.hasAdvertisePermission(context)) return
+        val leAdv = advertiser ?: return
+        val settings = AdvertiseSettings.Builder()
+            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setConnectable(true)
+            .setTimeout(0)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+            .build()
+        val advertiseData = AdvertiseData.Builder()
+            .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
+            .addServiceUuid(ParcelUuid(ZeroSignalProtocol.SERVICE_UUID))
+            .build()
+        try {
+            leAdv.startAdvertising(settings, advertiseData, advertiseCallback)
+        } catch (e: Exception) {
+            Log.e(TAG, "UUID-only fallback BLE advertising failed", e)
+        }
+    }
+
+    private var usedAdvertiseFallback = false
 
     @SuppressLint("MissingPermission")
     fun stopAdvertising() {
@@ -745,13 +777,20 @@ class BleTransportManager(
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val device = result.device ?: return
             val address = device.address ?: return
-            val serviceData = result.scanRecord?.getServiceData(ParcelUuid(ZeroSignalProtocol.SERVICE_UUID))
-            val decoded = ZeroSignalProtocol.decodeServiceData(serviceData) ?: return
+            val targetUuid = ParcelUuid(ZeroSignalProtocol.SERVICE_UUID)
+            val record = result.scanRecord
+            val serviceData = record?.getServiceData(targetUuid)
+            val decoded = ZeroSignalProtocol.decodeServiceData(serviceData)
+            val hasMatchingServiceUuid = record?.serviceUuids?.contains(targetUuid) == true
+            if (decoded == null && !hasMatchingServiceUuid) return
+
             // Ignore self if reflected
-            if (localDeviceId.isNotEmpty() && localDeviceId.startsWith(decoded.deviceIdPrefix)) return
+            if (decoded != null && localDeviceId.isNotEmpty() && localDeviceId.startsWith(decoded.deviceIdPrefix)) return
 
             val existing = peersByAddress[address]
-            val peerId = existing?.deviceId ?: decoded.deviceIdPrefix
+            val peerId = existing?.deviceId
+                ?: decoded?.deviceIdPrefix
+                ?: "ble-${address.replace(":", "").lowercase()}"
             addressByDeviceId.putIfAbsent(peerId, address)
             deviceIdByAddress.putIfAbsent(address, peerId)
             val peer = (existing ?: NearbyPeer(
@@ -787,6 +826,7 @@ class BleTransportManager(
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
+            usedAdvertiseFallback = false
             _transportStatus.update {
                 it.copy(
                     advertisingState = AdvertisingState.ADVERTISING,
@@ -796,10 +836,31 @@ class BleTransportManager(
         }
 
         override fun onStartFailure(errorCode: Int) {
+            if (errorCode == ADVERTISE_FAILED_ALREADY_STARTED) {
+                _transportStatus.update {
+                    it.copy(
+                        advertisingState = AdvertisingState.ADVERTISING,
+                        lastError = null,
+                    )
+                }
+                return
+            }
+            if (errorCode == ADVERTISE_FAILED_DATA_TOO_LARGE && !usedAdvertiseFallback) {
+                usedAdvertiseFallback = true
+                startUuidOnlyFallbackAdvertising()
+                return
+            }
+            val reason = when (errorCode) {
+                ADVERTISE_FAILED_DATA_TOO_LARGE -> "BLE advertising data too large (code 1)"
+                ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "Too many active BLE advertisers (code 2)"
+                ADVERTISE_FAILED_INTERNAL_ERROR -> "Bluetooth stack internal error (code 4)"
+                ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "BLE advertising unsupported on this device (code 5)"
+                else -> "BLE advertising failed (code $errorCode)"
+            }
             _transportStatus.update {
                 it.copy(
                     advertisingState = AdvertisingState.ERROR,
-                    lastError = "BLE advertising failed (code $errorCode)",
+                    lastError = reason,
                 )
             }
         }
