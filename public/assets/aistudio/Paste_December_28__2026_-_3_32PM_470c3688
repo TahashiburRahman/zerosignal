@@ -1,0 +1,1060 @@
+ZEROSIGNAL — MASTER DEVELOPMENT PROMPT
+FIRST ITERATION | ANDROID + WINDOWS
+OFFLINE MESSAGING PLATFORM
+
+==================================================
+1. PROJECT IDENTITY
+==================================================
+
+Project Name: ZeroSignal
+Tagline: ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.
+Developer: Tahashibur Rahman
+
+GitHub Repository:
+https://github.com/TahashiburRahman/zerosignal
+
+Official Website:
+https://tahashiburrahman.github.io/zerosignal/
+
+PROJECT VISION:
+
+Build ZeroSignal, a fully functional offline communication application that allows people to discover nearby ZeroSignal users, create chat rooms, invite others, accept or decline invitations, and communicate through encrypted device-to-device connections.
+
+The application must work without:
+- Internet connection.
+- Mobile data.
+- SIM cards.
+- Wi-Fi routers.
+- Central messaging servers.
+- Cloud-based accounts.
+
+Both devices must have ZeroSignal installed and the required wireless hardware enabled.
+
+Initial target platforms:
+1. Android.
+2. Windows.
+
+Prioritize Android development first while keeping the architecture compatible with Windows.
+
+This must be a real working application, not a UI-only prototype or simulated messaging application.
+
+==================================================
+2. FIRST ITERATION — IMPORTANT INSTRUCTIONS
+==================================================
+
+You are the lead software architect, senior Android developer, Bluetooth communication engineer and software development lead.
+
+Before writing code:
+
+1. Inspect the entire existing project folder.
+2. Identify existing technologies, files and dependencies.
+3. Check installed SDKs, compilers and development tools.
+4. Inspect Git configuration and repository status.
+5. Identify existing code that must be preserved.
+6. Create a practical development roadmap.
+7. Identify technical risks, especially Bluetooth transport, room synchronization and cross-platform compatibility.
+
+Then START BUILDING.
+
+Do not stop after generating a plan or documentation.
+
+For the first iteration, prioritize a functional Android MVP.
+
+FIRST ITERATION PRIORITIES:
+
+1. Android project foundation.
+2. User onboarding.
+3. Local user profile.
+4. Bluetooth permissions.
+5. Nearby ZeroSignal device discovery.
+6. Nearby users interface.
+7. Room creation.
+8. Automatic administrator assignment.
+9. Room invitation system.
+10. Accept and Decline functionality.
+11. Room member management.
+12. Initial offline messaging architecture.
+13. Local database.
+14. Initial security architecture.
+
+Build incrementally. Run builds and tests. Fix errors.
+
+Do not create fake nearby users, fake Bluetooth connections or simulated successful message delivery.
+
+If physical Bluetooth testing is unavailable, clearly distinguish implemented functionality from functionality verified on real devices.
+
+Do not unnecessarily delete or overwrite existing project files.
+
+==================================================
+3. TECHNOLOGY STACK
+==================================================
+
+ANDROID:
+
+- Kotlin.
+- Jetpack Compose.
+- Material 3.
+- MVVM or Clean Architecture.
+- Kotlin Coroutines and Flow.
+- Room Database.
+- Android Bluetooth APIs.
+- Android Keystore.
+
+WINDOWS:
+
+- C#.
+- .NET.
+- WinUI 3 or another appropriate native Windows framework.
+- Windows Bluetooth APIs.
+
+SHARED ARCHITECTURE:
+
+Design shared specifications for:
+- Device identity.
+- Communication protocol.
+- Room identity.
+- User identity.
+- Message models.
+- Invitation events.
+- Membership events.
+- Security specifications.
+- Serialization.
+
+Keep the architecture compatible with future Windows development.
+
+==================================================
+4. USER ONBOARDING AND PROFILE
+==================================================
+
+ZeroSignal must not require online registration.
+
+On first launch:
+
+1. Display a welcome screen.
+2. Ask the user to choose a username.
+3. Allow avatar selection or generation.
+4. Generate a cryptographic device identity.
+5. Explain nearby discovery.
+6. Request necessary Bluetooth permissions.
+7. Allow visibility configuration.
+8. Open the main application.
+
+Do not require:
+- Email.
+- Phone number.
+- Password.
+- SIM card.
+- Cloud account.
+
+Generate user identities locally.
+
+Allow users to change their username and avatar without replacing their cryptographic identity.
+
+==================================================
+5. MAIN APPLICATION NAVIGATION
+==================================================
+
+Create five primary navigation sections:
+
+1. Nearby.
+2. Rooms.
+3. Chats.
+4. Invitations.
+5. Settings.
+
+The dashboard should display:
+
+- Nearby discovery status.
+- Number of detected users.
+- Active rooms.
+- Recent conversations.
+- Pending invitations.
+- Bluetooth connection status.
+
+Do not display fabricated statistics or fake users.
+
+==================================================
+6. NEARBY PEOPLE DISCOVERY
+==================================================
+
+Build a dedicated Nearby screen.
+
+Users should be able to:
+
+- Discover nearby ZeroSignal users.
+- See users who have enabled discoverability.
+- View usernames.
+- View profile avatars.
+- See connection availability.
+- Refresh discovery.
+- Invite nearby people to rooms.
+- Start private conversations when permitted.
+- Block unwanted users.
+- Control their own visibility.
+
+TECHNICAL REQUIREMENTS:
+
+- Bluetooth Low Energy advertising.
+- Bluetooth Low Energy scanning.
+- Dedicated ZeroSignal service UUID.
+- Compatible device identification.
+- Connection timeout management.
+- Duplicate discovery prevention.
+
+Only display compatible ZeroSignal installations.
+
+Never expose sensitive information through BLE advertisements.
+
+Handle Bluetooth permissions and Android background execution limitations honestly.
+
+Nearby users must be discovered through actual Bluetooth functionality, not hardcoded examples.
+
+==================================================
+7. ROOM CREATION SYSTEM
+==================================================
+
+Every user can create multiple chat rooms.
+
+Room creation interface:
+
+- Room name.
+- Room description.
+- Optional room image.
+- Privacy settings.
+- Optional invitation restrictions.
+
+After creation:
+
+1. Generate a unique room ID.
+2. Assign the creator as administrator.
+3. Generate room authorization data.
+4. Store room information locally.
+5. Display the room in the creator's Rooms section.
+
+ROOM TYPES:
+
+PRIVATE ROOM:
+- Only invited users can join.
+- Recipients must explicitly accept invitations.
+
+PUBLICLY DISCOVERABLE ROOM:
+- Nearby users can discover that the room exists.
+- Joining follows the room's configured permission policy.
+- Private room information must never be exposed.
+
+A user can create and manage multiple rooms independently.
+
+==================================================
+8. ROOM INVITATION SYSTEM
+==================================================
+
+Users can invite nearby people into their rooms.
+
+INVITATION WORKFLOW:
+
+1. Open a room.
+2. Select Add Members.
+3. Display nearby discoverable users.
+4. Select one or multiple people.
+5. Send invitations directly to their devices.
+6. Recipients receive an invitation notification.
+7. Recipients can Accept or Decline.
+8. Accepted users become room members.
+
+INVITATION NOTIFICATIONS MUST DISPLAY:
+
+- Room name.
+- Room avatar.
+- Inviter username.
+- Invitation status.
+- Accept button.
+- Decline button.
+
+INVITATION STATES:
+
+- Pending.
+- Accepted.
+- Declined.
+- Expired.
+- Cancelled.
+
+ADDITIONAL REQUIREMENTS:
+
+- Prevent duplicate invitations.
+- Support invitation expiration.
+- Allow administrators to cancel pending invitations.
+- Allow users to control who can invite them.
+- Never add users without explicit acceptance.
+- Show an appropriate error when the recipient is unreachable.
+
+==================================================
+9. ROOM ADMINISTRATION
+==================================================
+
+The room creator automatically becomes the administrator.
+
+Implement role-based permissions.
+
+ADMINISTRATOR PERMISSIONS:
+
+- Invite nearby users.
+- Add accepted members.
+- Remove existing members.
+- Change room name.
+- Change room description.
+- Change room image.
+- Manage room privacy.
+- Cancel pending invitations.
+- View the member list.
+- Close or delete the room.
+- Manage room settings.
+
+REGULAR MEMBER PERMISSIONS:
+
+- Send messages.
+- Receive messages.
+- View room information.
+- View room members.
+- Leave the room.
+- Receive membership updates.
+
+Regular members cannot remove other members or change administrator-controlled settings.
+
+SECURITY:
+
+- Authenticate administrator identities cryptographically.
+- Sign administrative actions.
+- Verify signatures before accepting membership changes.
+- Prevent unauthorized member removal.
+- Maintain a room event history.
+- Implement an explicit administrator transfer or recovery mechanism.
+
+Never trust a device simply because it claims to be an administrator.
+
+==================================================
+10. GROUP CHAT
+==================================================
+
+Implement real group messaging.
+
+Accepted room members must be able to communicate with other members.
+
+FEATURES:
+
+- Text messages.
+- Message timestamps.
+- Sender names.
+- Sender avatars.
+- Message delivery status.
+- Message retry.
+- Duplicate message prevention.
+- Local conversation history.
+- Notifications.
+- Unread indicators.
+- Room member list.
+- Room information.
+- Leave-room functionality.
+
+MESSAGE STATUSES:
+
+- Sending.
+- Sent.
+- Delivered.
+- Failed.
+
+Only show Delivered after receiving the appropriate recipient acknowledgement.
+
+Messages must travel through actual device-to-device communication.
+
+Do not simulate successful delivery.
+
+==================================================
+11. PRIVATE ONE-TO-ONE CHAT
+==================================================
+
+Alongside rooms, implement private conversations.
+
+Users should be able to:
+
+- Select a nearby user.
+- Start a private conversation.
+- Exchange encrypted messages.
+- View conversation history.
+- See delivery status.
+- Block users.
+- Delete local conversation history.
+
+Private messaging must not require room creation.
+
+==================================================
+12. OFFLINE COMMUNICATION ARCHITECTURE
+==================================================
+
+ZeroSignal must not depend on a central server.
+
+DISCOVERY:
+
+Use BLE advertising and scanning with a dedicated ZeroSignal service UUID.
+
+MESSAGE TRANSPORT:
+
+Investigate and implement the most reliable supported option:
+
+- Bluetooth Classic RFCOMM.
+- BLE GATT.
+
+Use platform-native APIs.
+
+Handle:
+
+- Connection management.
+- Multiple connected peers where supported.
+- Connection interruptions.
+- Reconnection.
+- Message acknowledgements.
+- Retry.
+- Duplicate message prevention.
+
+GROUP COMMUNICATION:
+
+A room is a logical group, not a Bluetooth broadcast group.
+
+Implement a reliable communication layer that routes encrypted messages to the appropriate connected room members.
+
+Maintain:
+
+- Unique message IDs.
+- Unique event IDs.
+- Room membership state.
+- Delivery acknowledgements.
+- Retry queues.
+- Synchronization records.
+
+A disconnected member cannot receive messages in real time.
+
+Store messages locally and synchronize them when devices reconnect.
+
+Do not claim unlimited communication range or global synchronization.
+
+LARGE FILE TRANSFERS:
+
+Consider Wi-Fi Direct as an optional future transport for large files.
+
+Internet access must not be required.
+
+==================================================
+13. SECURITY AND PRIVACY
+==================================================
+
+Implement:
+
+- Cryptographic device identity.
+- Authenticated pairing.
+- End-to-end encryption.
+- Secure key exchange.
+- Replay protection.
+- Message integrity verification.
+- Secure local storage.
+- Android Keystore.
+- Appropriate Windows secure key storage.
+- Signed administrative actions.
+- Invitation authentication.
+- Room membership authorization.
+- User blocking.
+- Privacy controls.
+- Secure deletion where practical.
+
+Use established, reviewed cryptographic protocols and libraries.
+
+Never invent custom encryption algorithms.
+
+Discovery visibility and message encryption must be separate.
+
+Allow users to control:
+
+- Nearby visibility.
+- Who can invite them.
+- Who can contact them.
+- Blocking.
+- Notifications.
+- Local data deletion.
+
+==================================================
+14. FUTURE MESH NETWORKING
+==================================================
+
+Prepare the architecture for future multi-hop communication.
+
+Potential future behavior:
+
+- Device A connects to Device B.
+- Device B connects to Device C.
+- Messages may eventually travel through multiple compatible devices.
+
+However:
+
+- Do not claim mesh networking is implemented until it actually works.
+- Never relay private messages without explicit consent.
+- Preserve end-to-end encryption.
+- Prevent unauthorized message modification.
+- Keep routing and relay permissions separate from the initial direct connection system.
+
+Direct communication is the first priority.
+
+==================================================
+15. ANDROID APPLICATION SCREENS
+==================================================
+
+Implement:
+
+1. Splash Screen.
+2. Welcome Screen.
+3. Onboarding.
+4. Profile Setup.
+5. Home Dashboard.
+6. Nearby People.
+7. Create Room.
+8. Rooms List.
+9. Room Chat.
+10. Room Information.
+11. Room Members.
+12. Room Administration.
+13. Invitations.
+14. Private Chats.
+15. Settings.
+16. Privacy and Security.
+17. About ZeroSignal.
+
+Use polished layouts, responsive components and reusable UI elements.
+
+HANDLE ANDROID VERSIONS:
+
+- Android 10+.
+- Android 12+ Bluetooth permissions.
+- Android 13+ notification permissions.
+- Android 14+ foreground service restrictions.
+- Android 15+ background execution restrictions.
+
+Do not promise unrestricted background discovery.
+
+==================================================
+16. WINDOWS APPLICATION
+==================================================
+
+Eventually build a native Windows application using C#/.NET and Windows Bluetooth APIs.
+
+It must support:
+
+- Nearby discovery.
+- Room creation.
+- Room invitations.
+- Accept and decline.
+- Room administration.
+- Group messaging.
+- Private messaging.
+- Local conversation storage.
+- Privacy settings.
+
+It must communicate with Android devices using the shared protocol.
+
+Do not build Windows as a simple web wrapper.
+
+Do not prioritize Windows implementation over a working Android MVP.
+
+==================================================
+17. VISUAL DESIGN
+==================================================
+
+Create a premium futuristic interface.
+
+VISUAL DIRECTION:
+
+- Deep black and charcoal backgrounds.
+- Electric cyan accents.
+- Signal-green highlights.
+- Subtle gradients.
+- Modern typography.
+- Smooth transitions.
+- Clean icons.
+- Beautiful room cards.
+- Clear Bluetooth connection indicators.
+- Polished chat bubbles.
+- Excellent empty states.
+- Smooth loading and error states.
+
+Support dark and light themes.
+
+The interface should feel like a professional communication product.
+
+MAKE VISUALS LOOK BETTER.
+
+Prioritize excellent mobile usability.
+
+==================================================
+18. DATABASE AND LOCAL STORAGE
+==================================================
+
+Use Room Database on Android.
+
+Store:
+
+- User profile.
+- Cryptographic identity references.
+- Room information.
+- Room membership.
+- Invitations.
+- Private conversations.
+- Group conversations.
+- Message delivery states.
+- Synchronization events.
+- Blocked users.
+- Application settings.
+
+Use appropriate database encryption where practical.
+
+Do not depend on remote databases.
+
+==================================================
+19. FILE AND MEDIA SHARING
+==================================================
+
+Plan support for:
+
+- Images.
+- Documents.
+- Audio files.
+- Other supported files.
+
+Use Bluetooth for smaller transfers where practical.
+
+Use Wi-Fi Direct for larger transfers where supported.
+
+Display:
+
+- Transfer progress.
+- File name.
+- File size.
+- Transfer status.
+- Cancel and retry controls.
+
+All transfers must work without internet.
+
+Implement secure file validation and storage permissions.
+
+==================================================
+20. GITHUB REPOSITORY
+==================================================
+
+Repository:
+
+https://github.com/TahashiburRahman/zerosignal
+
+Inspect the repository before modifying it.
+
+SUGGESTED STRUCTURE:
+
+zerosignal/
+|
+|-- android/
+|   |-- app/
+|   |-- core/
+|   |-- data/
+|   |-- domain/
+|   |-- feature/
+|
+|-- windows/
+|   |-- ZeroSignal/
+|   |-- ZeroSignal.Core/
+|   |-- ZeroSignal.Bluetooth/
+|
+|-- shared/
+|   |-- protocol/
+|   |-- security/
+|   |-- models/
+|   |-- documentation/
+|
+|-- website/
+|   |-- index.html
+|   |-- assets/
+|   |-- css/
+|   |-- js/
+|   |-- screenshots/
+|
+|-- docs/
+|   |-- ARCHITECTURE.md
+|   |-- ANDROID_SETUP.md
+|   |-- WINDOWS_SETUP.md
+|   |-- BLUETOOTH_PROTOCOL.md
+|   |-- SECURITY.md
+|   |-- ROADMAP.md
+|
+|-- .github/
+|   |-- workflows/
+|   |-- ISSUE_TEMPLATE/
+|   |-- PULL_REQUEST_TEMPLATE.md
+|
+|-- README.md
+|-- LICENSE
+|-- CONTRIBUTING.md
+|-- CODE_OF_CONDUCT.md
+|-- SECURITY.md
+|-- CHANGELOG.md
+|-- .gitignore
+
+Create a professional open-source repository with:
+
+- README.
+- Architecture documentation.
+- Installation instructions.
+- Screenshots.
+- Roadmap.
+- Contribution guidelines.
+- Security reporting instructions.
+- Issue templates.
+- Pull request template.
+
+Use MIT License unless there is a technical or legal reason to choose another.
+
+Never commit signing keys, private keys, passwords, API secrets or certificates.
+
+Use meaningful commits and modular code.
+
+==================================================
+21. GITHUB PAGES WEBSITE
+==================================================
+
+Website:
+
+https://tahashiburrahman.github.io/zerosignal/
+
+Build a professional static landing page.
+
+INCLUDE:
+
+- Hero section.
+- Logo.
+- Tagline.
+- Product introduction.
+- Nearby discovery explanation.
+- Room creation explanation.
+- Invitation system explanation.
+- Privacy and encryption section.
+- Screenshots.
+- Android download section.
+- Windows download section.
+- Installation instructions.
+- Release history.
+- GitHub repository link.
+- Documentation.
+- FAQ.
+- Footer.
+
+Use a responsive premium technology-product design.
+
+Configure the GitHub Pages project-site base path correctly:
+
+/zerosignal/
+
+Use HTTPS.
+
+Do not display fake download links.
+
+Show Coming Soon when a real build is unavailable.
+
+==================================================
+22. GITHUB RELEASES
+==================================================
+
+Publish builds through GitHub Releases, not by committing large binaries into the source repository.
+
+Example versions:
+
+v1.0.0
+v1.1.0
+v1.2.0
+
+Suggested assets:
+
+ZeroSignal-Android-v1.0.0.apk
+ZeroSignal-Windows-x64-v1.0.0.exe
+SHA256SUMS.txt
+
+Every release must include:
+
+- Version.
+- Release notes.
+- Supported platforms.
+- Installation instructions.
+- SHA-256 checksums.
+- Known limitations.
+
+Latest release:
+
+https://github.com/TahashiburRahman/zerosignal/releases/latest
+
+Only link to real published release assets.
+
+Never invent download URLs.
+
+==================================================
+23. GITHUB ACTIONS
+==================================================
+
+Create workflows for:
+
+ANDROID:
+
+- Set up JDK.
+- Set up Android SDK.
+- Restore dependencies.
+- Run tests.
+- Build APK.
+- Upload artifacts.
+- Build signed APK only when signing secrets are configured.
+
+WINDOWS:
+
+- Use Windows runners.
+- Restore .NET dependencies.
+- Run tests.
+- Build native application.
+- Generate installer or executable.
+- Upload artifacts.
+
+WEBSITE:
+
+- Validate static website.
+- Deploy to GitHub Pages.
+- Verify project-site base path.
+
+RELEASE AUTOMATION:
+
+When a version tag is pushed:
+
+1. Build Android.
+2. Build Windows.
+3. Run tests.
+4. Generate checksums.
+5. Create GitHub Release.
+6. Attach available binaries.
+7. Publish release notes.
+
+Never publish a successful release if critical build or test steps fail.
+
+Store signing credentials only in GitHub Actions secrets.
+
+==================================================
+24. TESTING
+==================================================
+
+Test actual functionality.
+
+ANDROID TESTS:
+
+- Two physical Android devices discover each other.
+- One device creates a room.
+- One device invites another.
+- The recipient accepts.
+- Both become room members.
+- Both exchange real messages.
+- Administrator removes a member.
+- Unauthorized members cannot perform administrative actions.
+- Reconnection synchronizes missed events.
+
+CROSS-PLATFORM TESTS:
+
+- Android discovers Windows.
+- Windows discovers Android.
+- Android creates a room and invites Windows.
+- Windows accepts.
+- Both exchange messages.
+- Permissions work across platforms.
+
+ALSO TEST:
+
+- Bluetooth disabled.
+- Permission denied.
+- Device out of range.
+- Connection interruption.
+- Duplicate invitations.
+- Declined invitations.
+- App restart.
+- Database persistence.
+- Invalid room events.
+- Unauthorized admin actions.
+
+Never claim a test passed unless it actually ran successfully.
+
+==================================================
+25. DEVELOPMENT ROADMAP
+==================================================
+
+PHASE 1 — FOUNDATION
+
+- Inspect repository.
+- Create architecture.
+- Set up Android project.
+- Create shared protocol.
+- Establish UI foundation.
+
+PHASE 2 — NEARBY DISCOVERY
+
+- BLE advertising.
+- BLE scanning.
+- Nearby users.
+- Connection management.
+
+PHASE 3 — ROOM SYSTEM
+
+- Room creation.
+- Room identity.
+- Administrator permissions.
+- Member management.
+
+PHASE 4 — INVITATIONS
+
+- Send invitations.
+- Receive invitations.
+- Accept and decline.
+- Membership synchronization.
+
+PHASE 5 — MESSAGING
+
+- Private messaging.
+- Group messaging.
+- Message acknowledgements.
+- Local database.
+- Reconnection handling.
+
+PHASE 6 — SECURITY
+
+- Authenticated identity.
+- End-to-end encryption.
+- Signed admin actions.
+- Secure local storage.
+
+PHASE 7 — WINDOWS
+
+- Native Bluetooth.
+- Cross-platform communication.
+- Room and invitation compatibility.
+
+PHASE 8 — ADVANCED FEATURES
+
+- Media sharing.
+- Wi-Fi Direct.
+- Notifications.
+- Future mesh architecture.
+
+PHASE 9 — WEBSITE AND DISTRIBUTION
+
+- GitHub Pages.
+- GitHub Actions.
+- APK.
+- Windows installer.
+- GitHub Releases.
+
+==================================================
+26. STRICT DEVELOPMENT RULES
+==================================================
+
+1. Build real functionality, not mock interfaces.
+2. Never fake nearby users.
+3. Never simulate successful message delivery.
+4. Never claim offline functionality if a feature depends on a server.
+5. Do not use cloud authentication.
+6. Do not require online registration.
+7. Maintain Android and Windows protocol compatibility.
+8. Respect Bluetooth hardware and operating system limitations.
+9. Document incomplete features.
+10. Never claim mesh networking until implemented.
+11. Write maintainable, modular code.
+12. Build and test regularly.
+13. Fix errors before moving forward.
+14. Inspect existing files before modifying them.
+15. Preserve working code.
+16. Never expose secrets or credentials.
+17. Do not install unnecessary dependencies.
+18. Do not leave critical functionality as placeholder buttons.
+19. Keep the project buildable at every milestone.
+20. Report actual progress honestly.
+
+==================================================
+27. IMMEDIATE EXECUTION INSTRUCTIONS
+==================================================
+
+Now begin the first iteration.
+
+Follow this exact sequence:
+
+STEP 1:
+Inspect the entire existing project.
+
+STEP 2:
+Check available development tools and SDKs.
+
+STEP 3:
+Identify existing code and repository configuration.
+
+STEP 4:
+Create a practical implementation plan.
+
+STEP 5:
+Establish the Android project architecture.
+
+STEP 6:
+Implement the initial UI and onboarding.
+
+STEP 7:
+Implement Bluetooth permissions and actual nearby discovery.
+
+STEP 8:
+Implement room creation and administrator assignment.
+
+STEP 9:
+Implement room invitations with Accept and Decline.
+
+STEP 10:
+Implement initial room membership management.
+
+STEP 11:
+Start the real offline messaging transport layer.
+
+STEP 12:
+Run available builds and tests and fix errors.
+
+Do not attempt to implement the entire long-term roadmap in one iteration.
+
+Do not stop after producing a plan.
+
+Start writing actual project code.
+
+If GitHub access is unavailable, continue locally and explain what is required for repository synchronization.
+
+At completion, report:
+
+- Files created.
+- Files modified.
+- Features implemented.
+- Features actually working.
+- Features not yet implemented.
+- Build results.
+- Test results.
+- Required manual setup.
+- Next development milestone.
+
+==================================================
+28. FINAL PRODUCT VISION
+==================================================
+
+ZeroSignal should allow people to discover each other nearby, create rooms, invite others, accept invitations, manage their communities and communicate directly without relying on internet access or centralized messaging infrastructure.
+
+The room creator controls their room.
+Members can participate.
+Invitations require acceptance.
+Messages are encrypted.
+Communication is genuinely offline.
+
+Build it as a real, secure, polished, cross-platform open-source product.
+
+ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.

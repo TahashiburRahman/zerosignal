@@ -1,0 +1,6 @@
+{
+  "name": "ZeroSignal",
+  "description": "Offline peer-to-peer encrypted messaging over Bluetooth Low Energy and direct wireless connections. Zero signal, zero internet, direct connection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

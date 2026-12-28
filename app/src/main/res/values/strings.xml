@@ -1,0 +1,89 @@
+<resources>
+    <string name="app_name">ZeroSignal</string>
+    <string name="tagline">ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.</string>
+    <string name="developer_name">Tahashibur Rahman</string>
+    <string name="github_url">https://github.com/TahashiburRahman/zerosignal</string>
+    <string name="website_url">https://tahashiburrahman.github.io/zerosignal/</string>
+
+    <!-- Navigation -->
+    <string name="nav_nearby">Nearby</string>
+    <string name="nav_rooms">Rooms</string>
+    <string name="nav_chats">Chats</string>
+    <string name="nav_invitations">Invites</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common Actions -->
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_accept">Accept</string>
+    <string name="action_decline">Decline</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_create_room">Create Room</string>
+    <string name="action_invite">Invite</string>
+    <string name="action_block">Block</string>
+    <string name="action_unblock">Unblock</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_leave">Leave Room</string>
+    <string name="action_send">Send</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_grant_permissions">Grant Permissions</string>
+    <string name="action_enable_bluetooth">Enable Bluetooth</string>
+    <string name="action_open_settings">Open Settings</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Direct. Encrypted. Offline.</string>
+    <string name="onboarding_welcome_body">ZeroSignal connects nearby devices over Bluetooth with zero internet, zero SIM, zero cloud accounts, and zero central servers.</string>
+    <string name="onboarding_profile_title">Create Local Identity</string>
+    <string name="onboarding_profile_body">Choose a username and avatar. Your cryptographic device identity is generated locally inside Android Keystore and never leaves your hardware.</string>
+    <string name="onboarding_username_label">Username</string>
+    <string name="onboarding_username_hint">e.g. Cipher, Echo, Relay</string>
+    <string name="onboarding_permissions_title">Bluetooth &amp; Visibility</string>
+    <string name="onboarding_permissions_body">Bluetooth Low Energy lets ZeroSignal discover compatible peers nearby without revealing sensitive profile data or using the internet.</string>
+    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_finish">Enter ZeroSignal</string>
+
+    <!-- Discovery -->
+    <string name="nearby_title">Nearby</string>
+    <string name="nearby_empty_title">No compatible peers detected</string>
+    <string name="nearby_empty_body">ZeroSignal only lists real nearby devices running ZeroSignal with Bluetooth discovery enabled. No simulated peers are shown.</string>
+    <string name="nearby_bt_off_title">Bluetooth is turned off</string>
+    <string name="nearby_bt_off_body">Turn on Bluetooth to scan for and advertise to nearby ZeroSignal devices directly.</string>
+    <string name="nearby_perm_title">Bluetooth permission required</string>
+    <string name="nearby_perm_body">Grant nearby device permissions so ZeroSignal can perform real BLE discovery and encrypted peer connections.</string>
+    <string name="nearby_unsupported_title">Bluetooth hardware unavailable</string>
+    <string name="nearby_unsupported_body">This device or emulator does not expose a Bluetooth LE radio. Room management, local encryption, and offline storage remain available for inspection.</string>
+
+    <!-- Rooms & Invitations -->
+    <string name="rooms_title">Rooms</string>
+    <string name="rooms_empty_title">No rooms yet</string>
+    <string name="rooms_empty_body">Create an offline room to automatically become its cryptographic administrator and invite nearby ZeroSignal users.</string>
+    <string name="invitations_title">Invitations</string>
+    <string name="invitations_empty_incoming">No pending room invitations. When a nearby admin invites your device, it will appear here for explicit acceptance.</string>
+    <string name="invitations_empty_outgoing">You have not sent any room invitations yet.</string>
+
+    <!-- Chats -->
+    <string name="chats_title">Chats</string>
+    <string name="chats_empty_title">No private conversations</string>
+    <string name="chats_empty_body">Discover a compatible ZeroSignal peer on the Nearby tab to open an end-to-end encrypted direct conversation.</string>
+
+    <!-- Settings & Security -->
+    <string name="settings_title">Settings</string>
+    <string name="privacy_title">Privacy &amp; Security</string>
+    <string name="about_title">About ZeroSignal</string>
+    <string name="about_iteration_note">First Iteration Android MVP: real Android Keystore cryptography, Room persistence, BLE advertising/scanning, GATT transport architecture, signed RBAC rooms, and invitations are implemented. Multi-hop mesh routing, Wi-Fi Direct transfers, and Windows interop remain on the roadmap and require two physical Bluetooth devices for radio verification.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_invitations">Room Invitations</string>
+    <string name="notif_channel_messages">Offline Messages</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_onboarding_hero">ZeroSignal offline peer-to-peer wireless constellation illustration</string>
+    <string name="cd_empty_radar">Bluetooth Low Energy radar dial illustration</string>
+    <string name="cd_app_logo">ZeroSignal emblem</string>
+    <string name="cd_admin_badge">Room administrator</string>
+    <string name="cd_encrypted_badge">End-to-end encrypted</string>
+</resources>

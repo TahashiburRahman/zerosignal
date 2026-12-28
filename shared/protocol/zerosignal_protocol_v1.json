@@ -1,0 +1,45 @@
+{
+  "protocolName": "ZeroSignal",
+  "protocolVersion": 1,
+  "tagline": "ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.",
+  "uuids": {
+    "serviceUuid": "7e50516a-0001-4a3b-9c2d-8f0e1a2b3c4d",
+    "rfcommSppUuid": "7e50516a-0002-4a3b-9c2d-8f0e1a2b3c4d",
+    "charIdentityUuid": "7e50516a-0101-4a3b-9c2d-8f0e1a2b3c4d",
+    "charTxUuid": "7e50516a-0102-4a3b-9c2d-8f0e1a2b3c4d",
+    "charRxUuid": "7e50516a-0103-4a3b-9c2d-8f0e1a2b3c4d",
+    "cccdUuid": "00002902-0000-1000-8000-00805f9b34fb"
+  },
+  "bleServiceDataFormat": {
+    "totalBytes": 10,
+    "fields": [
+      { "name": "version", "offset": 0, "length": 1, "description": "Protocol version uint8 (1)" },
+      { "name": "capabilities", "offset": 1, "length": 1, "flags": { "0x01": "BLE_GATT", "0x02": "CLASSIC_RFCOMM", "0x04": "PUBLIC_ROOMS", "0x08": "DIRECT_CHAT" } },
+      { "name": "deviceIdPrefix", "offset": 2, "length": 8, "description": "First 8 bytes of SHA-256(ECDSA-P256 public key)" }
+    ],
+    "privacyRule": "Never include plaintext usernames, room names, or private keys in BLE advertisements."
+  },
+  "cryptography": {
+    "deviceIdentity": "ECDSA P-256 (secp256r1) with SHA256withECDSA",
+    "directKeyAgreement": "ECDH P-256 -> HKDF-SHA256 (salt='ZeroSignalSaltV1', info='ZeroSignal-v1-Direct')",
+    "messageEncryption": "AES-256-GCM (12-byte random IV, 128-bit authentication tag)",
+    "localSecretWrapping": "Android Keystore AES-256-GCM / Windows DPAPI or CNG",
+    "canonicalSigningFormat": "ZS1|{version}|{type}|{eventId}|{senderDeviceId}|{recipientDeviceId}|{roomId}|{timestamp}|{payloadJson}"
+  },
+  "frameHeader": {
+    "headerBytes": 6,
+    "endianness": "BIG_ENDIAN",
+    "fields": ["seq:uint16", "total:uint16", "length:uint16"]
+  },
+  "envelopeTypes": [
+    "HELLO",
+    "INVITE",
+    "INVITE_RESPONSE",
+    "ROOM_EVENT",
+    "ROOM_MESSAGE",
+    "DIRECT_MESSAGE",
+    "ACK",
+    "SYNC_REQUEST",
+    "SYNC_RESPONSE"
+  ]
+}
