@@ -2,6 +2,15 @@
 
 All notable changes to ZeroSignal are documented in this file.
 
+## [v1.3.2] - 2026-12-28
+
+### Fixed
+- **Adaptive Launcher Icon Background:** Replaced invalid `<resources><color>` XML inside `res/drawable/ic_launcher_background.xml` with a proper 108dp `<vector>` solid `#070E14` drawable matching the exact corner pixel of the ZeroSignal emblem, and enlarged foreground layer to 72dp inside the safe zone so the APK icon renders sharply on all Android launchers.
+
+### Added
+- **README Banner (`website/assets/banner.png`):** Custom 1280×640 hero banner featuring the ZeroSignal APK icon, mesh/radar artwork, and Space Grotesk / JetBrains Mono / Inter typography.
+- **Social Share Preview (`website/assets/og-share.png` & `icon-512.png`):** Added 1200×630 Open Graph and Twitter Card metadata (`og:image`, `twitter:image`, `theme-color`, `apple-touch-icon`) so shared links on WhatsApp, Telegram, Discord, Facebook, and X display the ZeroSignal logo and banner.
+
 ## [v1.3.1] - 2026-12-28
 
 ### Fixed

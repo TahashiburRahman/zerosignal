@@ -657,7 +657,7 @@ fun AboutScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text("ZeroSignal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("v1.3.1 · Offline Mesh Edition", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("v1.3.2 · Offline Mesh Edition", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(6.dp))
                         Text(stringResource(R.string.tagline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))

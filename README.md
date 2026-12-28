@@ -1,17 +1,13 @@
 <div align="center">
-  <img src="website/assets/icon.png" alt="ZeroSignal Icon" width="96" height="96" />
-  <h1>ZeroSignal</h1>
-  <p><strong>ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.</strong></p>
-  <p>
-    Offline, zero-server, multi-hop Bluetooth LE encrypted messaging for Android.
-    <br />
-    No internet · No SIM card · No cloud accounts · No central servers.
-  </p>
+  <a href="https://tahashiburrahman.github.io/zerosignal/">
+    <img src="website/assets/banner.png" alt="ZeroSignal — Offline Multi-Hop Encrypted Mesh Messaging" width="100%" />
+  </a>
 
+  <br />
   <p>
-    <a href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.1/ZeroSignal-Android-v1.3.1.apk"><strong>⬇ Download ZeroSignal v1.3.1 APK</strong></a>
+    <a href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.2/ZeroSignal-Android-v1.3.2.apk"><strong>⬇ Download ZeroSignal v1.3.2 APK</strong></a>
     ·
-    <a href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.1/SHA256SUMS.txt">SHA256SUMS.txt</a>
+    <a href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.2/SHA256SUMS.txt">SHA256SUMS.txt</a>
     ·
     <a href="https://github.com/TahashiburRahman/zerosignal/releases/latest">Latest Release</a>
     ·
@@ -25,14 +21,14 @@
 
 | File | Link |
 | --- | --- |
-| **Android APK (v1.3.1)** | [ZeroSignal-Android-v1.3.1.apk](https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.1/ZeroSignal-Android-v1.3.1.apk) |
-| **SHA-256 Checksum** | [SHA256SUMS.txt](https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.1/SHA256SUMS.txt) |
+| **Android APK (v1.3.2)** | [ZeroSignal-Android-v1.3.2.apk](https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.2/ZeroSignal-Android-v1.3.2.apk) |
+| **SHA-256 Checksum** | [SHA256SUMS.txt](https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.2/SHA256SUMS.txt) |
 | **Always Latest** | [GitHub Releases (Latest)](https://github.com/TahashiburRahman/zerosignal/releases/latest) |
 
-> **Note:** Direct `v1.3.1` download links become active once you publish the **`v1.3.1`** GitHub Release and the **Android Build & Release** workflow finishes building and uploading the APK.
+> **Note:** Direct `v1.3.2` download links become active once you publish the **`v1.3.2`** GitHub Release and the **Android Build & Release** workflow finishes building and uploading the APK.
 
 ### Verify & Sideload
-1. Download `ZeroSignal-Android-v1.3.1.apk` and `SHA256SUMS.txt`.
+1. Download `ZeroSignal-Android-v1.3.2.apk` and `SHA256SUMS.txt`.
 2. Verify integrity:
    ```bash
    sha256sum -c SHA256SUMS.txt
