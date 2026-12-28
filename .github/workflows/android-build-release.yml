@@ -30,6 +30,18 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
 
+      - name: Ensure CI debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=ZeroSignal CI Debug,O=ZeroSignal,C=US"
+          fi
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug
 
