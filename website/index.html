@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="/zerosignal/" />
-  <title>ZeroSignal — Offline Encrypted Peer-to-Peer Messaging</title>
-  <meta name="description" content="ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION. Discover nearby ZeroSignal users, create rooms, invite others, and communicate directly over Bluetooth with end-to-end encryption." />
+  <title>ZeroSignal — Offline Multi-Hop Encrypted Mesh Messaging</title>
+  <meta name="description" content="ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION. Offline multi-hop BLE mesh messaging, encrypted rooms, signed #nearby emergency broadcasts, and direct peer-to-peer chat with zero servers." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -15,7 +17,7 @@
   <header class="navbar">
     <div class="container nav-inner">
       <a href="/zerosignal/" class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
+        <img src="assets/icon.png" alt="ZeroSignal logo" class="brand-icon" />
         <span>ZeroSignal</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
@@ -34,19 +36,20 @@
         <div class="hero-copy">
           <div class="badge">
             <span class="pulse-dot" aria-hidden="true"></span>
-            OFFLINE-FIRST · OPEN SOURCE
+            v1.3 MESH EDITION · OFFLINE-FIRST · OPEN SOURCE
           </div>
           <h1>ZERO SIGNAL.<br />ZERO INTERNET.<br /><span class="accent">DIRECT CONNECTION.</span></h1>
           <p class="lead">
-            ZeroSignal lets nearby devices discover each other, create encrypted chat rooms,
-            exchange signed invitations, and message directly over Bluetooth—with no internet,
-            no SIM card, no cloud accounts, and no central servers.
+            ZeroSignal turns nearby Android phones into a resilient multi-hop Bluetooth LE mesh—with
+            encrypted rooms, signed <code>#nearby</code> / <code>#alert</code> / <code>#help</code>
+            broadcasts, store-and-forward relaying, and direct E2E chat. No internet, no SIM card,
+            no cloud accounts, and no central servers.
           </p>
           <div class="hero-actions">
-            <a id="hero-download-btn" href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.1.0/ZeroSignal-Android-v1.1.0.apk" class="btn btn-primary">Download Android APK (v1.1.0)</a>
+            <a id="hero-download-btn" href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.0/ZeroSignal-Android-v1.3.0.apk" class="btn btn-primary">Download Android APK (v1.3.0)</a>
             <a href="https://github.com/TahashiburRahman/zerosignal" target="_blank" rel="noopener noreferrer" class="btn btn-outline">View Source on GitHub</a>
           </div>
-          <p id="hero-release-meta" class="mono-meta">Latest release: v1.1.0 · ZeroSignal-Android-v1.1.0.apk</p>
+          <p id="hero-release-meta" class="mono-meta">Latest target: v1.3.0 · Multi-Hop BLE Mesh Edition</p>
         </div>
 
         <div class="hero-card" aria-hidden="true">
@@ -62,8 +65,8 @@
           <div class="telemetry">
             <span>SERVICE UUID</span>
             <code>7e50516a-0001-4a3b-9c2d-8f0e1a2b3c4d</code>
-            <span>CIPHER</span>
-            <code>ECDSA P-256 · ECDH · AES-256-GCM</code>
+            <span>PROTOCOL &amp; CIPHER</span>
+            <code>ZS v1.3 · TTL 5 · ECDSA P-256 · AES-256-GCM</code>
           </div>
         </div>
       </div>
@@ -71,23 +74,23 @@
 
     <section id="features" class="section">
       <div class="container">
-        <h2 class="section-title">Built for genuine offline communication</h2>
+        <h2 class="section-title">What’s new in ZeroSignal v1.3</h2>
         <div class="card-grid">
           <article class="card">
-            <h3>Nearby BLE Discovery</h3>
-            <p>Broadcasts only a minimal 10-byte protocol beacon (version, capability flags, and truncated hash prefix). Plaintext usernames are never leaked in BLE advertisements.</p>
+            <h3>Multi-Hop BLE Mesh Relay</h3>
+            <p>Opt-in packet relaying forwards opaque encrypted &amp; signed envelopes up to 5 hops with a 6-hour store-and-forward buffer when phones pass each other—without breaking E2E signatures.</p>
           </article>
           <article class="card">
-            <h3>Cryptographic Rooms</h3>
-            <p>Create private or publicly discoverable rooms. Creators automatically become administrators, signing membership updates, removals, and role transfers.</p>
+            <h3>#nearby · #alert · #help Broadcasts</h3>
+            <p>Local public coordination channels inspired by Bitchat and Bridgefy. Clearly labeled unencrypted broadcasts, ECDSA-signed so senders cannot be forged, showing hop count and TTL.</p>
           </article>
           <article class="card">
-            <h3>Consent-Based Invitations</h3>
-            <p>No one is added without explicit acceptance. Incoming invites show room details, inviter identity, expiry timer, and Accept / Decline actions.</p>
+            <h3>Real ECDH Room Key Grant</h3>
+            <p>Accepting an invitation now triggers a real <code>ROOM_KEY_GRANT</code>: the room admin wraps the 256-bit room key via ECDH P-256 so invited members decrypt genuine room traffic.</p>
           </article>
           <article class="card">
-            <h3>Honest Delivery States</h3>
-            <p>Messages move through Sending, Sent, Delivered, or Failed—and are only marked Delivered after receiving a real signed ACK from the recipient device.</p>
+            <h3>Screen-Off Mesh &amp; Panic Wipe</h3>
+            <p>Optional <code>connectedDevice</code> foreground service keeps BLE mesh discovery active with the screen locked, plus one-tap Emergency Panic Wipe to halt radio and erase local data.</p>
           </article>
         </div>
       </div>
@@ -105,12 +108,12 @@
           <article class="card">
             <span class="mono-tag">ENCRYPTION</span>
             <h3>End-to-End AES-256-GCM</h3>
-            <p>Direct chats derive session keys with ECDH P-256 + HKDF-SHA256. Group room keys are sealed locally with Android Keystore.</p>
+            <p>Direct chats and room key grants use ECDH P-256 + HKDF-SHA256 + AES-256-GCM. Mutable <code>ttl</code> and <code>hopCount</code> fields stay outside signatures.</p>
           </article>
           <article class="card">
-            <span class="mono-tag">ZERO CLOUD</span>
-            <h3>Local Room Storage</h3>
-            <p>All rooms, members, invitations, event audit logs, and conversations live solely on your device in local SQLite storage.</p>
+            <span class="mono-tag">PRIVACY</span>
+            <h3>No Name Leaks in Beacons</h3>
+            <p>BLE advertisements broadcast only a 10-byte protocol beacon (version, capabilities including mesh relay flag, and 8-byte hash prefix). Dual RPA/deviceId tracking handles rotating addresses.</p>
           </article>
         </div>
       </div>
@@ -126,14 +129,14 @@
         <div class="download-grid">
           <article class="card download-card">
             <div class="card-header">
-              <span class="mono-tag green">ANDROID 10+ (API 24+)</span>
-              <span id="android-version-pill" class="pill" style="color: #00e676;">v1.1.0</span>
+              <span class="mono-tag green">ANDROID 7+ (API 24+)</span>
+              <span id="android-version-pill" class="pill" style="color: #00e676;">v1.3.0</span>
             </div>
             <h3>ZeroSignal for Android</h3>
-            <p id="android-release-notes">Latest published build: ZeroSignal-Android-v1.1.0.apk from GitHub Releases.</p>
+            <p id="android-release-notes">Latest build: ZeroSignal-Android-v1.3.0.apk (multi-hop mesh, ROOM_KEY_GRANT, monochrome icon). Automatically tracks latest published GitHub Release.</p>
             <div class="download-actions">
-              <a id="android-apk-btn" href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.1.0/ZeroSignal-Android-v1.1.0.apk" class="btn btn-primary">Download v1.1.0 APK</a>
-              <a id="android-checksum-btn" href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.1.0/SHA256SUMS.txt" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+              <a id="android-apk-btn" href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.0/ZeroSignal-Android-v1.3.0.apk" class="btn btn-primary">Download v1.3.0 APK</a>
+              <a id="android-checksum-btn" href="https://github.com/TahashiburRahman/zerosignal/releases/download/v1.3.0/SHA256SUMS.txt" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
             </div>
             <p class="hint">Or view all builds on <a href="https://github.com/TahashiburRahman/zerosignal/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. Enable “Install unknown apps” to sideload the APK.</p>
           </article>
@@ -144,11 +147,11 @@
               <span class="pill">ROADMAP</span>
             </div>
             <h3>ZeroSignal for Windows</h3>
-            <p>Native C# / .NET / WinUI 3 client using Windows Bluetooth APIs and the shared ZeroSignal v1 wire protocol.</p>
+            <p>Native C# / .NET / WinUI 3 client using Windows Bluetooth APIs and the shared ZeroSignal v1.3 wire protocol.</p>
             <div class="download-actions">
               <span class="btn btn-outline disabled" aria-disabled="true">Coming Soon</span>
             </div>
-            <p class="hint">Planned after real-device verification of the Android MVP.</p>
+            <p class="hint">Planned after multi-device physical radio verification of Android v1.3.</p>
           </article>
         </div>
 
@@ -158,7 +161,7 @@
             <li>Open the latest APK release on <a href="https://github.com/TahashiburRahman/zerosignal/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.</li>
             <li>Download the <code>.apk</code> and <code>SHA256SUMS.txt</code> files.</li>
             <li>Verify checksum: <code>sha256sum -c SHA256SUMS.txt</code></li>
-            <li>Install on two Android devices with Bluetooth enabled to discover each other directly.</li>
+            <li>Install on two or more Android devices with Bluetooth enabled (no Bluetooth system pairing required).</li>
           </ol>
         </div>
       </div>
@@ -168,16 +171,20 @@
       <div class="container faq-list">
         <h2 class="section-title">FAQ</h2>
         <details open>
-          <summary>Does ZeroSignal require internet or a SIM card?</summary>
-          <p>No. Discovery and message transport run directly between nearby devices over Bluetooth Low Energy with no central servers or online accounts.</p>
+          <summary>Do phones need to be paired in Android Bluetooth Settings first?</summary>
+          <p>No. ZeroSignal uses Bluetooth Low Energy (BLE) GATT advertising and scanning directly inside the app—just grant Nearby Devices permissions and enable Bluetooth on each phone.</p>
         </details>
         <details>
-          <summary>Is multi-hop mesh networking active yet?</summary>
-          <p>Not in the first iteration. Direct peer-to-peer communication comes first. Multi-hop relaying and Wi-Fi Direct large file transfers are on the roadmap and will require explicit user consent.</p>
+          <summary>How does multi-hop mesh networking work in v1.3?</summary>
+          <p>When opted in, each phone stores opaque signed/encrypted envelopes for up to 6 hours and forwards them to newly connected peers up to 5 hops. Relay nodes cannot read encrypted room or direct messages.</p>
         </details>
         <details>
-          <summary>Why does the Android download show Coming Soon?</summary>
-          <p>We never publish fake download URLs. As soon as a version tag (e.g. <code>v1.1.0</code>) is pushed to GitHub, GitHub Actions builds the APK, generates checksums, publishes the Release, and this page automatically activates the real download link.</p>
+          <summary>Are #nearby, #alert, and #help broadcasts encrypted?</summary>
+          <p>No—public local channels are intentionally readable by anyone in mesh range so emergencies can be coordinated quickly, and every message is ECDSA-signed to prevent spoofing. Use Rooms or Direct Chats for end-to-end encrypted conversations.</p>
+        </details>
+        <details>
+          <summary>Has real-world multi-phone BLE range been tested yet?</summary>
+          <p>Protocol framing, multi-hop signature preservation, ECDH key wrapping, and APK builds are verified automatically in CI, while real-world 2–3 phone radio range and OEM background behavior require physical Android hardware testing.</p>
         </details>
       </div>
     </section>

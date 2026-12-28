@@ -224,3 +224,39 @@ interface SyncRecordDao {
     @Query("DELETE FROM sync_records")
     suspend fun clear()
 }
+
+@Dao
+interface MeshBroadcastDao {
+    @Query("SELECT * FROM mesh_broadcasts ORDER BY timestamp DESC LIMIT 200")
+    fun observeBroadcasts(): Flow<List<MeshBroadcastEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(broadcast: MeshBroadcastEntity): Long
+
+    @Query("DELETE FROM mesh_broadcasts WHERE timestamp < :cutoff")
+    suspend fun pruneOlderThan(cutoff: Long)
+
+    @Query("DELETE FROM mesh_broadcasts")
+    suspend fun clear()
+}
+
+@Dao
+interface MeshPacketDao {
+    @Query("SELECT * FROM mesh_packets WHERE expiresAt > :now ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getActivePackets(now: Long, limit: Int): List<MeshPacketEntity>
+
+    @Query("SELECT COUNT(*) FROM mesh_packets WHERE expiresAt > :now")
+    fun observeActiveCount(now: Long): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(packet: MeshPacketEntity): Long
+
+    @Query("UPDATE mesh_packets SET relayCount = relayCount + 1 WHERE eventId = :eventId")
+    suspend fun incrementRelayCount(eventId: String)
+
+    @Query("DELETE FROM mesh_packets WHERE expiresAt <= :now")
+    suspend fun pruneExpired(now: Long)
+
+    @Query("DELETE FROM mesh_packets")
+    suspend fun clear()
+}

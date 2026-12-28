@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.core.protocol.ProtocolEnvelope
 import com.example.core.protocol.ZeroSignalProtocol
 import com.example.core.security.CryptoIdentityManager
 import com.example.core.security.SessionCipher
@@ -17,9 +18,13 @@ import org.robolectric.RobolectricTestRunner
 class ZeroSignalProtocolAndCryptoTest {
 
     @Test
-    fun bleServiceData_encodesAndDecodesWithoutLeakingUsername() {
+    fun bleServiceData_encodesAndDecodesWithoutLeakingUsername_includingMeshRelayFlag() {
         val deviceId = "a1b2c3d4e5f60708"
-        val caps = (ZeroSignalProtocol.CAP_BLE_GATT.toInt() or ZeroSignalProtocol.CAP_DIRECT_CHAT.toInt()).toByte()
+        val caps = (
+            ZeroSignalProtocol.CAP_BLE_GATT.toInt() or
+                ZeroSignalProtocol.CAP_DIRECT_CHAT.toInt() or
+                ZeroSignalProtocol.CAP_MESH_RELAY.toInt()
+            ).toByte()
         val encoded = ZeroSignalProtocol.encodeServiceData(deviceId, caps)
         assertEquals(10, encoded.size)
 
@@ -29,6 +34,7 @@ class ZeroSignalProtocolAndCryptoTest {
         assertEquals(deviceId, decoded.deviceIdPrefix)
         assertTrue(decoded.supportsGatt)
         assertTrue(decoded.acceptsDirectChat)
+        assertTrue(decoded.supportsMeshRelay)
         assertFalse(decoded.supportsRfcomm)
     }
 
@@ -74,6 +80,129 @@ class ZeroSignalProtocolAndCryptoTest {
             payloadJson = """{"eventType":"MEMBER_REMOVED"}""",
         )
         assertFalse(manager.verify(id.publicKeyBase64, tampered, signature))
+    }
+
+    @Test
+    fun multiHopRelay_preservesEcdsaSignatureAcrossHopsAndStopsAtTtlOne() {
+        val manager = CryptoIdentityManager(keyAlias = "test_mesh_id", wrapAlias = "test_mesh_wrap")
+        val id = manager.getOrCreateIdentity()
+        val payloadJson = """{"messageId":"b1","channelTag":"alert","senderUsername":"Echo","senderAvatarId":"avatar_signal_cyan","text":"Need power bank"}"""
+        val timestamp = 1700000001000L
+
+        val signBytes = ZeroSignalProtocol.canonicalSignableBytes(
+            version = ZeroSignalProtocol.PROTOCOL_VERSION,
+            type = ZeroSignalProtocol.TYPE_MESH_BROADCAST,
+            eventId = "b1",
+            senderDeviceId = id.deviceId,
+            recipientDeviceId = null,
+            roomId = null,
+            timestamp = timestamp,
+            payloadJson = payloadJson,
+        )
+        val sig = manager.sign(signBytes)
+
+        var current: ProtocolEnvelope? = ProtocolEnvelope(
+            type = ZeroSignalProtocol.TYPE_MESH_BROADCAST,
+            eventId = "b1",
+            senderDeviceId = id.deviceId,
+            senderPublicKey = id.publicKeyBase64,
+            timestamp = timestamp,
+            payloadJson = payloadJson,
+            signature = sig,
+            ttl = 3,
+            hopCount = 0,
+        )
+
+        // Hop 1: ttl 3 -> 2, hopCount 0 -> 1
+        current = ZeroSignalProtocol.nextHopCopy(current!!)
+        assertNotNull(current)
+        assertEquals(2, current!!.ttl)
+        assertEquals(1, current.hopCount)
+        assertTrue(
+            manager.verify(
+                current.senderPublicKey,
+                ZeroSignalProtocol.canonicalSignableBytes(
+                    current.version,
+                    current.type,
+                    current.eventId,
+                    current.senderDeviceId,
+                    current.recipientDeviceId,
+                    current.roomId,
+                    current.timestamp,
+                    current.payloadJson,
+                ),
+                current.signature,
+            ),
+        )
+
+        // Tampering payload during relay MUST fail signature check
+        val tampered = current.copy(payloadJson = payloadJson.replace("power bank", "spoofed"))
+        assertFalse(
+            manager.verify(
+                tampered.senderPublicKey,
+                ZeroSignalProtocol.canonicalSignableBytes(
+                    tampered.version,
+                    tampered.type,
+                    tampered.eventId,
+                    tampered.senderDeviceId,
+                    tampered.recipientDeviceId,
+                    tampered.roomId,
+                    tampered.timestamp,
+                    tampered.payloadJson,
+                ),
+                tampered.signature,
+            ),
+        )
+
+        // Hop 2: ttl 2 -> 1, hopCount 1 -> 2
+        current = ZeroSignalProtocol.nextHopCopy(current)
+        assertNotNull(current)
+        assertEquals(1, current!!.ttl)
+        assertEquals(2, current.hopCount)
+
+        // Hop 3: ttl 1 -> STOP (null)
+        assertNull(ZeroSignalProtocol.nextHopCopy(current))
+    }
+
+    @Test
+    fun roomKeyGrant_ecdhWrappingRoundTrip() {
+        val adminEcdh = SessionCipher.generateEcdhKeyPair()
+        val inviteeEcdh = SessionCipher.generateEcdhKeyPair()
+        val realRoomKey = SessionCipher.generateRoomKey()
+        val roomId = "room-mesh-42"
+
+        val adminGrantKey = SessionCipher.deriveSharedSessionKey(
+            localEcdhPair = adminEcdh,
+            peerEcdhPublicKeyBase64 = SessionCipher.exportPublicKeyBase64(inviteeEcdh),
+            contextInfo = "ZeroSignal-v1-RoomKeyGrant",
+        )
+        val wrapped = SessionCipher.encryptAesGcm(
+            key = adminGrantKey,
+            plaintext = realRoomKey,
+            aad = roomId.toByteArray(Charsets.UTF_8),
+        )
+
+        val inviteeGrantKey = SessionCipher.deriveSharedSessionKey(
+            localEcdhPair = inviteeEcdh,
+            peerEcdhPublicKeyBase64 = SessionCipher.exportPublicKeyBase64(adminEcdh),
+            contextInfo = "ZeroSignal-v1-RoomKeyGrant",
+        )
+        val unwrapped = SessionCipher.decryptAesGcm(
+            key = inviteeGrantKey,
+            ivBase64 = wrapped.ivBase64,
+            ciphertextBase64 = wrapped.ciphertextBase64,
+            aad = roomId.toByteArray(Charsets.UTF_8),
+        )
+        assertArrayEquals(realRoomKey, unwrapped)
+
+        // Wrong roomId AAD must reject decryption
+        val wrongRoom = SessionCipher.decryptAesGcm(
+            key = inviteeGrantKey,
+            ivBase64 = wrapped.ivBase64,
+            ciphertextBase64 = wrapped.ciphertextBase64,
+            aad = "room-other".toByteArray(Charsets.UTF_8),
+        )
+        assertNull(wrongRoom)
     }
 
     @Test

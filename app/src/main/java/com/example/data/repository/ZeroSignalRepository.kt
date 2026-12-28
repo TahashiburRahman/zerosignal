@@ -1,16 +1,20 @@
 package com.example.data.repository
 
+import android.content.Context
 import android.util.Base64
 import com.example.core.bluetooth.BleTransportManager
 import com.example.core.bluetooth.LocalNotificationHelper
+import com.example.core.bluetooth.MeshForegroundService
 import com.example.core.protocol.AckPayload
 import com.example.core.protocol.EncryptedMessagePayload
 import com.example.core.protocol.HelloPayload
 import com.example.core.protocol.InvitePayload
 import com.example.core.protocol.InviteResponsePayload
+import com.example.core.protocol.MeshBroadcastPayload
 import com.example.core.protocol.ProtocolEnvelope
 import com.example.core.protocol.PublicRoomSummary
 import com.example.core.protocol.RoomEventPayload
+import com.example.core.protocol.RoomKeyGrantPayload
 import com.example.core.protocol.ZeroSignalProtocol
 import com.example.core.security.CryptoIdentityManager
 import com.example.core.security.SessionCipher
@@ -18,6 +22,8 @@ import com.example.data.local.AppSettingsEntity
 import com.example.data.local.BlockedUserEntity
 import com.example.data.local.DirectConversationEntity
 import com.example.data.local.InvitationEntity
+import com.example.data.local.MeshBroadcastEntity
+import com.example.data.local.MeshPacketEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.RoomEntity
 import com.example.data.local.RoomEventEntity
@@ -38,10 +44,12 @@ import java.security.KeyPair
 import java.util.UUID
 
 /**
- * Single source of truth for ZeroSignal offline state, cryptography, RBAC room governance,
- * signed invitations, direct/group messaging, and real BLE transport routing.
+ * Single source of truth for ZeroSignal v1.3 offline state, cryptography, RBAC room governance,
+ * real ECDH `ROOM_KEY_GRANT` exchange, multi-hop BLE mesh relay with store-and-forward buffer,
+ * and signed `#nearby` public emergency broadcasts.
  */
 class ZeroSignalRepository(
+    private val context: Context,
     private val db: ZeroSignalDatabase,
     private val crypto: CryptoIdentityManager,
     val transport: BleTransportManager,
@@ -49,9 +57,12 @@ class ZeroSignalRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val moshi = ZeroSignalProtocol.moshi
+    private val envelopeAdapter = moshi.adapter(ProtocolEnvelope::class.java)
     private val helloAdapter = moshi.adapter(HelloPayload::class.java)
     private val inviteAdapter = moshi.adapter(InvitePayload::class.java)
     private val inviteResponseAdapter = moshi.adapter(InviteResponsePayload::class.java)
+    private val roomKeyGrantAdapter = moshi.adapter(RoomKeyGrantPayload::class.java)
+    private val meshBroadcastAdapter = moshi.adapter(MeshBroadcastPayload::class.java)
     private val roomEventAdapter = moshi.adapter(RoomEventPayload::class.java)
     private val encryptedMsgAdapter = moshi.adapter(EncryptedMessagePayload::class.java)
     private val ackAdapter = moshi.adapter(AckPayload::class.java)
@@ -59,6 +70,7 @@ class ZeroSignalRepository(
     private val localEcdhPair: KeyPair by lazy { SessionCipher.generateEcdhKeyPair() }
     private var cachedProfile: UserProfileEntity? = null
     private var cachedPublicRooms: List<PublicRoomSummary> = emptyList()
+    private var cachedMeshRelayEnabled: Boolean = true
 
     val profileFlow: Flow<UserProfileEntity?> = db.userProfileDao().observeProfile()
     val settingsFlow: Flow<AppSettingsEntity?> = db.appSettingsDao().observeSettings()
@@ -67,14 +79,20 @@ class ZeroSignalRepository(
     val invitationsFlow: Flow<List<InvitationEntity>> = db.invitationDao().observeInvitations()
     val directConversationsFlow: Flow<List<DirectConversationEntity>> = db.directConversationDao().observeConversations()
     val blockedUsersFlow: Flow<List<BlockedUserEntity>> = db.blockedUserDao().observeBlockedUsers()
+    val meshBroadcastsFlow: Flow<List<MeshBroadcastEntity>> = db.meshBroadcastDao().observeBroadcasts()
+    val bufferedPacketsCountFlow: Flow<Int> = db.meshPacketDao().observeActiveCount(System.currentTimeMillis())
 
     val nearbyPeersFlow: StateFlow<List<NearbyPeer>> = transport.nearbyPeers
     val transportStatusFlow: StateFlow<TransportStatus> = transport.transportStatus
 
     init {
         scope.launch {
-            db.invitationDao().expireOldInvitations(System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            db.invitationDao().expireOldInvitations(now)
+            db.meshPacketDao().pruneExpired(now)
+            db.meshBroadcastDao().pruneOlderThan(now - 24L * 60L * 60L * 1000L)
             cachedProfile = db.userProfileDao().getProfile()
+            cachedMeshRelayEnabled = db.appSettingsDao().getSettings()?.meshRelayEnabled ?: true
             refreshCachedPublicRooms()
             cachedProfile?.let { profile ->
                 configureTransport(profile)
@@ -83,6 +101,12 @@ class ZeroSignalRepository(
         scope.launch {
             transport.incomingEnvelopes.collect { frame ->
                 handleIncomingEnvelope(frame.envelope, frame.fromAddress)
+            }
+        }
+        scope.launch {
+            // Store-and-forward: flush active mesh relay packets whenever a new peer handshakes
+            transport.newPeerHandshaked.collect { peerDeviceId ->
+                flushBufferedMeshPacketsTo(peerDeviceId)
             }
         }
     }
@@ -139,7 +163,6 @@ class ZeroSignalRepository(
         if (clean.length < 2) {
             return ActionResult.Failure("Username must be at least 2 characters")
         }
-        // Cryptographic identity (deviceId, publicKey, fingerprint) is intentionally preserved
         val updated = current.copy(
             username = clean,
             avatarId = avatarId,
@@ -178,14 +201,27 @@ class ZeroSignalRepository(
     suspend fun updateSettings(transform: (AppSettingsEntity) -> AppSettingsEntity) {
         val current = db.appSettingsDao().getSettings() ?: AppSettingsEntity()
         val next = transform(current)
+        cachedMeshRelayEnabled = next.meshRelayEnabled
         db.appSettingsDao().upsert(next)
         cachedProfile?.let { configureTransport(it) }
+    }
+
+    fun setBackgroundMeshService(enabled: Boolean) {
+        scope.launch {
+            updateSettings { it.copy(backgroundMeshService = enabled) }
+        }
+        if (enabled) {
+            MeshForegroundService.start(context)
+        } else {
+            MeshForegroundService.stop(context)
+        }
     }
 
     private fun configureTransport(profile: UserProfileEntity) {
         transport.configureIdentity(
             deviceId = profile.deviceId,
             advertisePublicRooms = profile.discoverable && cachedPublicRooms.isNotEmpty(),
+            meshRelayEnabled = cachedMeshRelayEnabled,
         ) {
             val payload = HelloPayload(
                 username = profile.username,
@@ -194,6 +230,7 @@ class ZeroSignalRepository(
                 ecdhPublicKey = SessionCipher.exportPublicKeyBase64(localEcdhPair),
                 acceptsInvites = profile.invitePolicy != "BLOCK_ALL",
                 acceptsDirectMessages = profile.contactPolicy != "NONE",
+                meshRelayEnabled = cachedMeshRelayEnabled,
                 publicRooms = cachedPublicRooms,
             )
             signEnvelope(
@@ -203,6 +240,7 @@ class ZeroSignalRepository(
                 roomId = null,
                 payloadJson = helloAdapter.toJson(payload),
                 profile = profile,
+                ttl = 1,
             )
         }
     }
@@ -223,6 +261,66 @@ class ZeroSignalRepository(
             } else {
                 transport.stopAdvertising()
             }
+        }
+    }
+
+    // ==================== PUBLIC NEARBY MESH BROADCAST (BITCHAT / BRIDGEFY STYLE) ====================
+
+    /**
+     * Broadcasts a signed public message (`#nearby`, `#alert`, `#help`) to all connected BLE
+     * peers and queues it for store-and-forward relay up to TTL hops.
+     *
+     * Explicitly PUBLIC (unencrypted broadcast so anyone nearby can read) and ECDSA-signed
+     * so sender identity cannot be forged.
+     */
+    suspend fun sendMeshBroadcast(channelTag: String, rawText: String): ActionResult {
+        val profile = db.userProfileDao().getProfile()
+            ?: return ActionResult.Failure("Create a local profile first")
+        val text = rawText.trim().take(ZeroSignalProtocol.MAX_BROADCAST_LENGTH)
+        if (text.isEmpty()) return ActionResult.Failure("Message cannot be empty")
+        val tag = channelTag.lowercase().filter { it.isLetterOrDigit() }.ifBlank { "nearby" }
+        val now = System.currentTimeMillis()
+        val messageId = "bcast-${UUID.randomUUID()}"
+
+        val payload = MeshBroadcastPayload(
+            messageId = messageId,
+            channelTag = tag,
+            senderUsername = profile.username,
+            senderAvatarId = profile.avatarId,
+            text = text,
+        )
+        val env = signEnvelope(
+            type = ZeroSignalProtocol.TYPE_MESH_BROADCAST,
+            eventId = messageId,
+            recipientDeviceId = null,
+            roomId = null,
+            payloadJson = meshBroadcastAdapter.toJson(payload),
+            profile = profile,
+            ttl = ZeroSignalProtocol.DEFAULT_MESH_TTL,
+        )
+
+        db.meshBroadcastDao().insertIgnore(
+            MeshBroadcastEntity(
+                messageId = messageId,
+                channelTag = tag,
+                senderDeviceId = profile.deviceId,
+                senderUsername = profile.username,
+                senderAvatarId = profile.avatarId,
+                content = text,
+                hopCount = 0,
+                ttl = env.ttl,
+                timestamp = now,
+                signatureVerified = true,
+                direction = "OUTGOING",
+            ),
+        )
+        storePacketForForwarding(env)
+
+        val sentCount = transport.broadcastEnvelope(env, excludeDeviceId = profile.deviceId)
+        return if (sentCount > 0) {
+            ActionResult.Success("Broadcast sent to $sentCount nearby node(s) · TTL ${env.ttl}")
+        } else {
+            ActionResult.Success("Queued in mesh buffer — will relay when a ZeroSignal node connects")
         }
     }
 
@@ -260,7 +358,6 @@ class ZeroSignalRepository(
         )
         db.roomDao().upsert(room)
 
-        // Creator is automatically assigned as cryptographic administrator
         val adminMember = RoomMemberEntity(
             roomId = roomId,
             deviceId = profile.deviceId,
@@ -425,7 +522,7 @@ class ZeroSignalRepository(
         return ActionResult.Success("Room \"${room.name}\" closed")
     }
 
-    // ==================== INVITATIONS ====================
+    // ==================== INVITATIONS + REAL ROOM KEY GRANT ====================
 
     suspend fun sendRoomInvitation(roomId: String, peer: NearbyPeer): ActionResult {
         val profile = db.userProfileDao().getProfile() ?: return ActionResult.Failure("Profile missing")
@@ -524,6 +621,7 @@ class ZeroSignalRepository(
             responderUsername = profile.username,
             responderAvatarId = profile.avatarId,
             responderPublicKey = profile.publicKeyBase64,
+            responderEcdhPublicKey = SessionCipher.exportPublicKeyBase64(localEcdhPair),
         )
         val env = signEnvelope(
             type = ZeroSignalProtocol.TYPE_INVITE_RESPONSE,
@@ -539,7 +637,7 @@ class ZeroSignalRepository(
         db.invitationDao().updateStatus(invitationId, newStatus, now)
 
         if (accept) {
-            // Create local room record after explicit acceptance
+            // Temporary sealed slot until the inviter delivers the real ECDH-wrapped ROOM_KEY_GRANT
             val placeholderKey = crypto.sealLocalSecret(SessionCipher.generateRoomKey())
             db.roomDao().upsert(
                 RoomEntity(
@@ -579,7 +677,7 @@ class ZeroSignalRepository(
         }
 
         return if (transmitted) {
-            ActionResult.Success(if (accept) "Joined ${inv.roomName}" else "Invitation declined")
+            ActionResult.Success(if (accept) "Joined ${inv.roomName} · awaiting encrypted room key" else "Invitation declined")
         } else {
             ActionResult.Failure("Saved locally, but ${inv.inviterUsername} is currently unreachable over Bluetooth")
         }
@@ -607,7 +705,7 @@ class ZeroSignalRepository(
         return ActionResult.Success("Invitation cancelled")
     }
 
-    // ==================== MESSAGING (REAL TRANSPORT ONLY) ====================
+    // ==================== MESSAGING (REAL TRANSPORT + MESH RELAY) ====================
 
     suspend fun sendRoomMessage(roomId: String, plaintext: String): ActionResult {
         val profile = db.userProfileDao().getProfile() ?: return ActionResult.Failure("Profile missing")
@@ -639,6 +737,7 @@ class ZeroSignalRepository(
             roomId = roomId,
             payloadJson = encryptedMsgAdapter.toJson(payload),
             profile = profile,
+            ttl = ZeroSignalProtocol.DEFAULT_MESH_TTL,
         )
 
         val recipients = db.roomMemberDao().getMembers(roomId).filter { it.deviceId != profile.deviceId }
@@ -670,22 +769,18 @@ class ZeroSignalRepository(
             return ActionResult.Failure("No other room members to transmit to yet. Stored locally.")
         }
 
-        var sentCount = 0
-        recipients.forEach { member ->
-            if (transport.sendEnvelope(member.deviceId, envelope)) {
-                sentCount++
-            }
-        }
-        return if (sentCount > 0) {
-            // SENT means handed to BLE stack; DELIVERED strictly waits for verified ACK envelope
+        // Queue into mesh store-and-forward buffer & flood across nearby relays too
+        storePacketForForwarding(envelope)
+        val floodedCount = transport.broadcastEnvelope(envelope, excludeDeviceId = profile.deviceId)
+        return if (floodedCount > 0) {
             db.messageDao().updateStatus(messageId, MSG_SENT, 0, null)
-            ActionResult.Success("Transmitted to $sentCount connected peer(s)")
+            ActionResult.Success("Transmitted to $floodedCount mesh node(s)")
         } else {
             db.messageDao().updateStatus(
                 messageId,
                 MSG_FAILED,
                 0,
-                "No room members reachable over Bluetooth. Saved for retry.",
+                "No mesh nodes reachable over Bluetooth. Saved for relay/retry.",
             )
             ActionResult.Failure("Recipients unreachable over Bluetooth")
         }
@@ -736,9 +831,7 @@ class ZeroSignalRepository(
             isEncrypted = true,
         )
         db.messageDao().insertIgnore(messageEntity)
-        db.directConversationDao().upsert(
-            conv.copy(lastMessagePreview = text, lastMessageTimestamp = now),
-        )
+        db.directConversationDao().upsert(conv.copy(lastMessagePreview = text, lastMessageTimestamp = now))
 
         val peerEcdhKey = peer?.ecdhPublicKeyBase64
         if (peer == null || peerEcdhKey.isNullOrBlank()) {
@@ -772,12 +865,15 @@ class ZeroSignalRepository(
             roomId = null,
             payloadJson = encryptedMsgAdapter.toJson(payload),
             profile = profile,
+            ttl = ZeroSignalProtocol.DEFAULT_MESH_TTL,
         )
 
-        val ok = transport.sendEnvelope(peerDeviceId, envelope)
-        return if (ok) {
+        storePacketForForwarding(envelope)
+        val directOk = transport.sendEnvelope(peerDeviceId, envelope)
+        val relayedOk = if (!directOk) transport.broadcastEnvelope(envelope, excludeDeviceId = profile.deviceId) > 0 else true
+        return if (relayedOk) {
             db.messageDao().updateStatus(messageId, MSG_SENT, 0, null)
-            ActionResult.Success("Encrypted message transmitted")
+            ActionResult.Success(if (directOk) "Encrypted message transmitted" else "Sent via nearby mesh relay")
         } else {
             db.messageDao().updateStatus(
                 messageId,
@@ -827,15 +923,16 @@ class ZeroSignalRepository(
             roomId = roomId,
             payloadJson = encryptedMsgAdapter.toJson(payload),
             profile = profile,
+            ttl = ZeroSignalProtocol.DEFAULT_MESH_TTL,
         )
-        val recipients = db.roomMemberDao().getMembers(roomId).filter { it.deviceId != profile.deviceId }
-        val sent = recipients.count { transport.sendEnvelope(it.deviceId, env) }
+        storePacketForForwarding(env)
+        val sent = transport.broadcastEnvelope(env, excludeDeviceId = profile.deviceId)
         return if (sent > 0) {
             db.messageDao().updateStatus(msg.messageId, MSG_SENT, 0, null)
-            ActionResult.Success("Retransmitted to $sent peer(s)")
+            ActionResult.Success("Retransmitted to $sent mesh node(s)")
         } else {
-            db.messageDao().updateStatus(msg.messageId, MSG_FAILED, 0, "No connected room members reachable")
-            ActionResult.Failure("No connected room members reachable")
+            db.messageDao().updateStatus(msg.messageId, MSG_FAILED, 0, "No connected mesh nodes reachable")
+            ActionResult.Failure("No connected mesh nodes reachable")
         }
     }
 
@@ -869,7 +966,9 @@ class ZeroSignalRepository(
             roomId = null,
             payloadJson = encryptedMsgAdapter.toJson(payload),
             profile = profile,
+            ttl = ZeroSignalProtocol.DEFAULT_MESH_TTL,
         )
+        storePacketForForwarding(env)
         return if (transport.sendEnvelope(peerId, env)) {
             db.messageDao().updateStatus(msg.messageId, MSG_SENT, 0, null)
             ActionResult.Success("Message transmitted")
@@ -901,6 +1000,8 @@ class ZeroSignalRepository(
 
     suspend fun wipeAllLocalData() {
         db.messageDao().clear()
+        db.meshBroadcastDao().clear()
+        db.meshPacketDao().clear()
         db.directConversationDao().clear()
         db.invitationDao().clear()
         db.roomEventDao().clear()
@@ -911,11 +1012,16 @@ class ZeroSignalRepository(
         cachedPublicRooms = emptyList()
     }
 
-    // ==================== INCOMING ENVELOPE HANDLER ====================
+    suspend fun emergencyPanicWipe() {
+        MeshForegroundService.stop(context)
+        transport.stopAll()
+        wipeAllLocalData()
+    }
+
+    // ==================== INCOMING ENVELOPE & MULTI-HOP RELAY ENGINE ====================
 
     private suspend fun handleIncomingEnvelope(envelope: ProtocolEnvelope, fromAddress: String) {
         val profile = db.userProfileDao().getProfile() ?: return
-        // Verify sender's ECDSA signature against their claimed public key AND deviceId derivation
         val derivedId = try {
             CryptoIdentityManager.deriveDeviceIdFromPublicKey(envelope.senderPublicKey)
         } catch (_: Exception) {
@@ -923,6 +1029,7 @@ class ZeroSignalRepository(
         }
         if (derivedId != envelope.senderDeviceId) return
 
+        // Verify immutable canonical signature (TTL & hopCount excluded so relays preserve auth!)
         val signable = ZeroSignalProtocol.canonicalSignableBytes(
             version = envelope.version,
             type = envelope.type,
@@ -935,19 +1042,75 @@ class ZeroSignalRepository(
         )
         if (!crypto.verify(envelope.senderPublicKey, signable, envelope.signature)) return
 
-        // Enforce blocking
         if (db.blockedUserDao().isBlocked(envelope.senderDeviceId)) return
 
         when (envelope.type) {
-            ZeroSignalProtocol.TYPE_HELLO -> {
-                transport.registerHelloIdentity(envelope, fromAddress)
-            }
+            ZeroSignalProtocol.TYPE_HELLO -> transport.registerHelloIdentity(envelope, fromAddress)
             ZeroSignalProtocol.TYPE_INVITE -> handleIncomingInvite(envelope, profile)
             ZeroSignalProtocol.TYPE_INVITE_RESPONSE -> handleIncomingInviteResponse(envelope, profile)
+            ZeroSignalProtocol.TYPE_ROOM_KEY_GRANT -> handleIncomingRoomKeyGrant(envelope, profile)
             ZeroSignalProtocol.TYPE_ROOM_EVENT -> handleIncomingRoomEvent(envelope)
             ZeroSignalProtocol.TYPE_ROOM_MESSAGE -> handleIncomingRoomMessage(envelope, profile)
             ZeroSignalProtocol.TYPE_DIRECT_MESSAGE -> handleIncomingDirectMessage(envelope, profile)
+            ZeroSignalProtocol.TYPE_MESH_BROADCAST -> handleIncomingMeshBroadcast(envelope, profile)
             ZeroSignalProtocol.TYPE_ACK -> handleIncomingAck(envelope)
+        }
+
+        // Multi-hop mesh forwarding for relayable packet types (explicit user consent check!)
+        val relayableTypes = setOf(
+            ZeroSignalProtocol.TYPE_MESH_BROADCAST,
+            ZeroSignalProtocol.TYPE_ROOM_MESSAGE,
+            ZeroSignalProtocol.TYPE_DIRECT_MESSAGE,
+            ZeroSignalProtocol.TYPE_ACK,
+        )
+        val isFinalDirectRecipient =
+            envelope.type == ZeroSignalProtocol.TYPE_DIRECT_MESSAGE && envelope.recipientDeviceId == profile.deviceId
+        val isFinalAckRecipient =
+            envelope.type == ZeroSignalProtocol.TYPE_ACK && envelope.recipientDeviceId == profile.deviceId
+
+        if (cachedMeshRelayEnabled &&
+            envelope.type in relayableTypes &&
+            !isFinalDirectRecipient &&
+            !isFinalAckRecipient
+        ) {
+            val nextHop = ZeroSignalProtocol.nextHopCopy(envelope) ?: return
+            storePacketForForwarding(nextHop)
+            val relayedTo = transport.broadcastEnvelope(
+                envelope = nextHop,
+                excludeAddress = fromAddress,
+                excludeDeviceId = envelope.senderDeviceId,
+            )
+            if (relayedTo > 0) {
+                db.meshPacketDao().incrementRelayCount(nextHop.eventId)
+                transport.recordRelayedPacket()
+            }
+        }
+    }
+
+    private suspend fun handleIncomingMeshBroadcast(envelope: ProtocolEnvelope, profile: UserProfileEntity) {
+        val payload = try { meshBroadcastAdapter.fromJson(envelope.payloadJson) } catch (_: Exception) { null } ?: return
+        val inserted = db.meshBroadcastDao().insertIgnore(
+            MeshBroadcastEntity(
+                messageId = payload.messageId,
+                channelTag = payload.channelTag.take(16),
+                senderDeviceId = envelope.senderDeviceId,
+                senderUsername = payload.senderUsername,
+                senderAvatarId = payload.senderAvatarId,
+                content = payload.text.take(ZeroSignalProtocol.MAX_BROADCAST_LENGTH),
+                hopCount = envelope.hopCount,
+                ttl = envelope.ttl,
+                timestamp = envelope.timestamp,
+                signatureVerified = true,
+                direction = "INCOMING",
+            ),
+        )
+        if (inserted != -1L && db.appSettingsDao().getSettings()?.notificationsEnabled != false) {
+            notifications.notifyMessage(
+                senderName = payload.senderUsername,
+                preview = payload.text,
+                roomName = "#${payload.channelTag}",
+                notificationId = payload.messageId.hashCode(),
+            )
         }
     }
 
@@ -975,15 +1138,12 @@ class ZeroSignalRepository(
                 expiresAt = payload.expiresAt,
             ),
         )
-        if (inserted != -1L) {
-            val settings = db.appSettingsDao().getSettings()
-            if (settings?.notificationsEnabled != false) {
-                notifications.notifyInvitation(
-                    roomName = payload.roomName,
-                    inviterUsername = payload.inviterUsername,
-                    notificationId = payload.invitationId.hashCode(),
-                )
-            }
+        if (inserted != -1L && db.appSettingsDao().getSettings()?.notificationsEnabled != false) {
+            notifications.notifyInvitation(
+                roomName = payload.roomName,
+                inviterUsername = payload.inviterUsername,
+                notificationId = payload.invitationId.hashCode(),
+            )
         }
     }
 
@@ -1021,14 +1181,67 @@ class ZeroSignalRepository(
                 ),
                 summary = "${payload.responderUsername} accepted invitation and joined",
             )
+
+            // CRITICAL v1.3 FIX: Deliver the REAL AES-256-GCM room key encrypted via ECDH P-256!
+            val room = db.roomDao().getRoom(inv.roomId) ?: return
+            val responderEcdh = payload.responderEcdhPublicKey
+                ?: nearbyPeersFlow.value.firstOrNull { it.deviceId == envelope.senderDeviceId }?.ecdhPublicKeyBase64
+                ?: return
+            val rawRoomKey = crypto.unsealLocalSecret(room.sealedRoomKeyBase64) ?: return
+            val pairwiseKey = SessionCipher.deriveSharedSessionKey(
+                localEcdhPair = localEcdhPair,
+                peerEcdhPublicKeyBase64 = responderEcdh,
+                contextInfo = "ZeroSignal-v1-RoomKeyGrant",
+            )
+            val wrapped = SessionCipher.encryptAesGcm(
+                key = pairwiseKey,
+                plaintext = rawRoomKey,
+                aad = room.roomId.toByteArray(Charsets.UTF_8),
+            )
+            val grantPayload = RoomKeyGrantPayload(
+                roomId = room.roomId,
+                ivBase64 = wrapped.ivBase64,
+                encryptedRoomKeyBase64 = wrapped.ciphertextBase64,
+                senderEcdhPublicKeyBase64 = SessionCipher.exportPublicKeyBase64(localEcdhPair),
+            )
+            val grantEnv = signEnvelope(
+                type = ZeroSignalProtocol.TYPE_ROOM_KEY_GRANT,
+                eventId = "rk-${UUID.randomUUID()}",
+                recipientDeviceId = envelope.senderDeviceId,
+                roomId = room.roomId,
+                payloadJson = roomKeyGrantAdapter.toJson(grantPayload),
+                profile = profile,
+            )
+            transport.sendEnvelope(envelope.senderDeviceId, grantEnv)
         }
+    }
+
+    private suspend fun handleIncomingRoomKeyGrant(envelope: ProtocolEnvelope, profile: UserProfileEntity) {
+        if (envelope.recipientDeviceId != profile.deviceId) return
+        val payload = try { roomKeyGrantAdapter.fromJson(envelope.payloadJson) } catch (_: Exception) { null } ?: return
+        val room = db.roomDao().getRoom(payload.roomId) ?: return
+        // Strictly accept room keys only from the authenticated room administrator!
+        if (envelope.senderDeviceId != room.adminDeviceId) return
+
+        val pairwiseKey = SessionCipher.deriveSharedSessionKey(
+            localEcdhPair = localEcdhPair,
+            peerEcdhPublicKeyBase64 = payload.senderEcdhPublicKeyBase64,
+            contextInfo = "ZeroSignal-v1-RoomKeyGrant",
+        )
+        val rawRoomKey = SessionCipher.decryptAesGcm(
+            key = pairwiseKey,
+            ivBase64 = payload.ivBase64,
+            ciphertextBase64 = payload.encryptedRoomKeyBase64,
+            aad = room.roomId.toByteArray(Charsets.UTF_8),
+        ) ?: return
+        val sealed = crypto.sealLocalSecret(rawRoomKey)
+        db.roomDao().upsert(room.copy(sealedRoomKeyBase64 = sealed, updatedAt = System.currentTimeMillis()))
     }
 
     private suspend fun handleIncomingRoomEvent(envelope: ProtocolEnvelope) {
         val payload = try { roomEventAdapter.fromJson(envelope.payloadJson) } catch (_: Exception) { null } ?: return
         val room = db.roomDao().getRoom(payload.roomId) ?: return
 
-        // Strictly enforce cryptographic administrator authentication
         val adminOnly = setOf(
             ZeroSignalProtocol.EVENT_ROOM_UPDATED,
             ZeroSignalProtocol.EVENT_MEMBER_REMOVED,
@@ -1065,7 +1278,6 @@ class ZeroSignalRepository(
                 db.roomDao().closeRoom(room.roomId, envelope.timestamp)
             }
             ZeroSignalProtocol.EVENT_INVITE_CANCELLED -> {
-                // Cancel any matching incoming pending invitation
                 db.invitationDao().observeInvitationsForRoom(room.roomId).first()
                     .filter { it.status == STATUS_PENDING && it.inviterDeviceId == envelope.senderDeviceId }
                     .forEach { db.invitationDao().updateStatus(it.invitationId, STATUS_CANCELLED, envelope.timestamp) }
@@ -1130,6 +1342,7 @@ class ZeroSignalRepository(
     }
 
     private suspend fun handleIncomingDirectMessage(envelope: ProtocolEnvelope, profile: UserProfileEntity) {
+        if (envelope.recipientDeviceId != profile.deviceId) return
         val payload = try { encryptedMsgAdapter.fromJson(envelope.payloadJson) } catch (_: Exception) { null } ?: return
         val peerEcdh = payload.ephemeralPublicKeyBase64 ?: return
         val sessionKey = SessionCipher.deriveSharedSessionKey(localEcdhPair, peerEcdh)
@@ -1202,8 +1415,44 @@ class ZeroSignalRepository(
             roomId = roomId,
             payloadJson = ackAdapter.toJson(ack),
             profile = profile,
+            ttl = ZeroSignalProtocol.DEFAULT_MESH_TTL,
         )
-        transport.sendEnvelope(targetDeviceId, env)
+        storePacketForForwarding(env)
+        if (!transport.sendEnvelope(targetDeviceId, env)) {
+            transport.broadcastEnvelope(env, excludeDeviceId = profile.deviceId)
+        }
+    }
+
+    private suspend fun storePacketForForwarding(envelope: ProtocolEnvelope) {
+        val now = System.currentTimeMillis()
+        db.meshPacketDao().pruneExpired(now)
+        db.meshPacketDao().insertIgnore(
+            MeshPacketEntity(
+                eventId = envelope.eventId,
+                packetType = envelope.type,
+                recipientDeviceId = envelope.recipientDeviceId,
+                roomId = envelope.roomId,
+                envelopeJson = envelopeAdapter.toJson(envelope),
+                ttl = envelope.ttl,
+                hopCount = envelope.hopCount,
+                createdAt = now,
+                expiresAt = now + ZeroSignalProtocol.MESH_STORE_TTL_MS,
+            ),
+        )
+    }
+
+    private suspend fun flushBufferedMeshPacketsTo(peerDeviceId: String) {
+        if (!cachedMeshRelayEnabled) return
+        val now = System.currentTimeMillis()
+        val packets = db.meshPacketDao().getActivePackets(now, ZeroSignalProtocol.MAX_MESH_BUFFER_SIZE)
+        for (pkt in packets) {
+            val env = try { envelopeAdapter.fromJson(pkt.envelopeJson) } catch (_: Exception) { null } ?: continue
+            if (env.senderDeviceId == peerDeviceId) continue
+            if (transport.sendEnvelope(peerDeviceId, env)) {
+                db.meshPacketDao().incrementRelayCount(pkt.eventId)
+                transport.recordRelayedPacket()
+            }
+        }
     }
 
     private suspend fun recordSignedRoomEvent(
@@ -1273,6 +1522,7 @@ class ZeroSignalRepository(
         roomId: String?,
         payloadJson: String,
         profile: UserProfileEntity,
+        ttl: Int = ZeroSignalProtocol.DEFAULT_MESH_TTL,
     ): ProtocolEnvelope {
         val timestamp = System.currentTimeMillis()
         val bytes = ZeroSignalProtocol.canonicalSignableBytes(
@@ -1297,6 +1547,8 @@ class ZeroSignalRepository(
             timestamp = timestamp,
             payloadJson = payloadJson,
             signature = sig,
+            ttl = ttl,
+            hopCount = 0,
         )
     }
 

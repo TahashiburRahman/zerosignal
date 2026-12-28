@@ -35,11 +35,13 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,6 +95,7 @@ fun SettingsScreen(
     onUpdateProfile: (String, String) -> Unit,
     onSetThemeMode: (String) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
+    onSetMeshRelay: (Boolean) -> Unit,
     onOpenPrivacySecurity: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -195,6 +198,34 @@ fun SettingsScreen(
                         Text("Alerts for room invites and offline messages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = settings.notificationsEnabled, onCheckedChange = onSetNotifications)
+                }
+            }
+        }
+
+        // Mesh Relay Opt-In Toggle
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(1.dp, extras.subtleOutline),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Hub, contentDescription = null, tint = if (settings.meshRelayEnabled) extras.liveGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Multi-Hop Mesh Relay", style = MaterialTheme.typography.titleSmall)
+                        Text("Forward opaque encrypted & signed packets up to 5 hops", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = settings.meshRelayEnabled,
+                        onCheckedChange = onSetMeshRelay,
+                        modifier = Modifier.testTag("settings_mesh_relay_switch"),
+                    )
                 }
             }
         }
@@ -310,15 +341,20 @@ private fun SettingsNavRow(
 @Composable
 fun PrivacySecurityScreen(
     profile: UserProfileEntity?,
+    settings: AppSettingsEntity,
     blockedUsers: List<BlockedUserEntity>,
     onBack: () -> Unit,
     onUpdatePolicies: (discoverable: Boolean, visibility: String, invitePolicy: String, contactPolicy: String) -> Unit,
+    onSetMeshRelay: (Boolean) -> Unit,
+    onSetBackgroundMeshService: (Boolean) -> Unit,
     onUnblock: (String) -> Unit,
     onWipeLocalData: () -> Unit,
+    onEmergencyPanicWipe: () -> Unit,
 ) {
     val context = LocalContext.current
     val extras = LocalSignalExtras.current
     var showWipeConfirm by remember { mutableStateOf(false) }
+    var showPanicConfirm by remember { mutableStateOf(false) }
 
     var discoverable by remember(profile?.discoverable) { mutableStateOf(profile?.discoverable ?: true) }
     var visibility by remember(profile?.visibilityMode) { mutableStateOf(profile?.visibilityMode ?: "EVERYONE") }
@@ -418,6 +454,48 @@ fun PrivacySecurityScreen(
                 }
             }
 
+            // Mesh Relay & Background Controls
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, extras.subtleOutline),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Mesh Packet Relaying", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Store-and-forward signed/encrypted packets for nearby strangers (6h TTL).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = settings.meshRelayEnabled,
+                                onCheckedChange = onSetMeshRelay,
+                                modifier = Modifier.testTag("privacy_mesh_relay_switch"),
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Screen-Off Mesh Service", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Runs an Android connectedDevice foreground notification to relay when locked.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = settings.backgroundMeshService,
+                                onCheckedChange = onSetBackgroundMeshService,
+                                modifier = Modifier.testTag("privacy_bg_mesh_switch"),
+                            )
+                        }
+                    }
+                }
+            }
+
             // Blocked users
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -457,18 +535,32 @@ fun PrivacySecurityScreen(
                 }
             }
 
-            // Local data wipe
+            // Local data wipe & Emergency Panic Wipe
             item {
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(
                     onClick = { showWipeConfirm = true },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("privacy_wipe_button"),
                 ) {
                     Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Delete All Local Rooms & Chats")
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { showPanicConfirm = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("privacy_panic_wipe_button"),
+                ) {
+                    Icon(Icons.Rounded.WarningAmber, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Emergency Panic Wipe")
                 }
             }
         }
@@ -478,7 +570,7 @@ fun PrivacySecurityScreen(
         AlertDialog(
             onDismissRequest = { showWipeConfirm = false },
             title = { Text("Wipe local messaging data?") },
-            text = { Text("This deletes all rooms, members, invitations, messages, and blocked lists on this device. Your Android Keystore identity remains intact.") },
+            text = { Text("This deletes all rooms, members, invitations, messages, broadcasts, mesh buffer, and blocked lists on this device. Your Android Keystore identity remains intact.") },
             confirmButton = {
                 TextButton(onClick = {
                     showWipeConfirm = false
@@ -487,6 +579,23 @@ fun PrivacySecurityScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showWipeConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
+    if (showPanicConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPanicConfirm = false },
+            title = { Text("Emergency Panic Wipe?") },
+            text = { Text("Immediately stops BLE advertising/scanning and the foreground mesh service, then erases all rooms, direct chats, mesh broadcasts, relay buffer, and blocked lists on this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPanicConfirm = false
+                    onEmergencyPanicWipe()
+                }) { Text("Stop & Wipe Now", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPanicConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -548,7 +657,7 @@ fun AboutScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text("ZeroSignal", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("v1.1 · First Iteration Android MVP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("v1.3 · Offline Mesh Edition", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(6.dp))
                         Text(stringResource(R.string.tagline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
@@ -564,14 +673,14 @@ fun AboutScreen(
                     border = androidx.compose.foundation.BorderStroke(1.dp, extras.subtleOutline),
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Honest Iteration Status", style = MaterialTheme.typography.titleSmall)
-                        StatusLine(true, "Local onboarding, Android Keystore ECDSA P-256 identity")
-                        StatusLine(true, "Room offline DB, signed RBAC rooms & event audit log")
-                        StatusLine(true, "Real BLE advertising/scanning & framed GATT transport")
-                        StatusLine(true, "Invitations (Accept / Decline / Cancel / Expiry) & E2E cipher")
-                        StatusLine(false, "Physical 2-device BLE radio verification pending hardware")
-                        StatusLine(false, "Multi-hop mesh routing & Wi-Fi Direct large files (Roadmap)")
-                        StatusLine(false, "Native Windows WinUI 3 client (Roadmap)")
+                        Text("Honest Iteration Status (v1.3)", style = MaterialTheme.typography.titleSmall)
+                        StatusLine(true, "Android Keystore ECDSA P-256 identity & adaptive monochrome icon")
+                        StatusLine(true, "Room v2 offline DB, signed RBAC rooms & real ECDH ROOM_KEY_GRANT")
+                        StatusLine(true, "BLE GATT transport with dual RPA/deviceId indexing & MTU fallback")
+                        StatusLine(true, "Multi-hop mesh relay (TTL 5, store-and-forward) & #nearby/#alert/#help")
+                        StatusLine(true, "Optional connectedDevice foreground mesh service & emergency wipe")
+                        StatusLine(false, "Physical 2–3 phone BLE multi-hop range test pending hardware")
+                        StatusLine(false, "Wi-Fi Direct large files & native Windows WinUI 3 client (Roadmap)")
                     }
                 }
             }

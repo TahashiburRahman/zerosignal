@@ -154,6 +154,8 @@ data class AppSettingsEntity(
     val advertisePublicRooms: Boolean = true,
     val allowDirectFromAnyone: Boolean = true,
     val autoRetryQueuedMessages: Boolean = true,
+    val meshRelayEnabled: Boolean = true,
+    val backgroundMeshService: Boolean = false,
 )
 
 @Entity(
@@ -165,4 +167,48 @@ data class SyncRecordEntity(
     val roomId: String,
     val lastSyncedTimestamp: Long,
     val lastEventId: String,
+)
+
+/**
+ * Signed public local mesh broadcasts (Bitchat `#nearby` / Bridgefy Broadcast style).
+ * Explicitly NOT end-to-end encrypted — anyone within mesh range can read them; ECDSA-signed
+ * so sender identity cannot be forged across relay hops.
+ */
+@Entity(
+    tableName = "mesh_broadcasts",
+    indices = [Index(value = ["channelTag", "timestamp"])],
+)
+data class MeshBroadcastEntity(
+    @PrimaryKey val messageId: String,
+    val channelTag: String = "nearby", // nearby, alert, help
+    val senderDeviceId: String,
+    val senderUsername: String,
+    val senderAvatarId: String,
+    val content: String,
+    val hopCount: Int = 0,
+    val ttl: Int = 5,
+    val timestamp: Long = System.currentTimeMillis(),
+    val signatureVerified: Boolean = true,
+    val direction: String = "INCOMING", // OUTGOING, INCOMING
+)
+
+/**
+ * Persistent store-and-forward mesh relay buffer. Holds opaque signed/encrypted envelopes
+ * to relay to newly discovered peers until TTL reaches 0 or expiresAt passes.
+ */
+@Entity(
+    tableName = "mesh_packets",
+    indices = [Index(value = ["expiresAt"])],
+)
+data class MeshPacketEntity(
+    @PrimaryKey val eventId: String,
+    val packetType: String,
+    val recipientDeviceId: String? = null,
+    val roomId: String? = null,
+    val envelopeJson: String,
+    val ttl: Int,
+    val hopCount: Int,
+    val relayCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val expiresAt: Long,
 )

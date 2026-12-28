@@ -7,14 +7,18 @@ import java.nio.ByteBuffer
 import java.util.UUID
 
 /**
- * Shared ZeroSignal v1 wire protocol specification.
+ * Shared ZeroSignal v1.3 wire protocol specification (compatible with v1 peers & future Windows client).
  *
- * Designed to stay identical across Android (Kotlin) and future Windows (C# / .NET).
- * All BLE advertisements carry ONLY non-sensitive metadata (protocol version, truncated
- * device fingerprint, and capability bitmask) — never plaintext usernames or private keys.
+ * Key v1.3 upgrades (Bitchat / Bridgefy-grade offline mesh):
+ * - Multi-hop BLE mesh fields (`ttl`, `hopCount`) EXCLUDED from canonical signature bytes so
+ *   relays can decrement TTL & increment hop count WITHOUT breaking E2E ECDSA verification.
+ * - `ROOM_KEY_GRANT`: ECDH-encrypted 256-bit room key delivery when an invited user accepts.
+ * - `MESH_BROADCAST`: Signed local public broadcast channel (`#nearby` / `#emergency`) for
+ *   instant blackout coordination with hop tracking.
  */
 object ZeroSignalProtocol {
     const val PROTOCOL_VERSION: Int = 1
+    const val PROTOCOL_REVISION: String = "1.3"
 
     // Dedicated ZeroSignal UUIDs (shared with future Windows WinUI 3 client)
     val SERVICE_UUID: UUID = UUID.fromString("7e50516a-0001-4a3b-9c2d-8f0e1a2b3c4d")
@@ -31,9 +35,17 @@ object ZeroSignalProtocol {
     const val CAP_CLASSIC_RFCOMM: Byte = 0x02
     const val CAP_PUBLIC_ROOMS: Byte = 0x04
     const val CAP_DIRECT_CHAT: Byte = 0x08
+    const val CAP_MESH_RELAY: Byte = 0x10
+
+    // Mesh & store-and-forward tuning
+    const val DEFAULT_MESH_TTL: Int = 5
+    const val MAX_MESH_TTL: Int = 7
+    const val MESH_STORE_TTL_MS: Long = 6L * 60L * 60L * 1000L // 6 hours
+    const val MAX_MESH_BUFFER_SIZE: Int = 150
+    const val MAX_BROADCAST_LENGTH: Int = 280
 
     const val DEFAULT_INVITE_TTL_MS: Long = 24L * 60L * 60L * 1000L // 24 hours
-    const val STALE_PEER_TIMEOUT_MS: Long = 30_000L // 30 seconds
+    const val STALE_PEER_TIMEOUT_MS: Long = 45_000L // 45 seconds
     const val MAX_ENVELOPE_BYTES: Int = 64 * 1024 // 64 KiB frame cap
     const val CHUNK_HEADER_SIZE: Int = 6 // [seq:u16][total:u16][len:u16]
 
@@ -44,9 +56,11 @@ object ZeroSignalProtocol {
     const val TYPE_HELLO = "HELLO"
     const val TYPE_INVITE = "INVITE"
     const val TYPE_INVITE_RESPONSE = "INVITE_RESPONSE"
+    const val TYPE_ROOM_KEY_GRANT = "ROOM_KEY_GRANT"
     const val TYPE_ROOM_EVENT = "ROOM_EVENT"
     const val TYPE_ROOM_MESSAGE = "ROOM_MESSAGE"
     const val TYPE_DIRECT_MESSAGE = "DIRECT_MESSAGE"
+    const val TYPE_MESH_BROADCAST = "MESH_BROADCAST"
     const val TYPE_ACK = "ACK"
     const val TYPE_SYNC_REQUEST = "SYNC_REQUEST"
     const val TYPE_SYNC_RESPONSE = "SYNC_RESPONSE"
@@ -124,7 +138,9 @@ object ZeroSignalProtocol {
     }
 
     /**
-     * Canonical signing input for any protocol envelope to guarantee cross-platform verification.
+     * Canonical signing input for any protocol envelope.
+     * Deliberately excludes mutable relay routing fields (`ttl`, `hopCount`) so multi-hop
+     * mesh relays can forward packets while preserving end-to-end cryptographic authenticity.
      */
     fun canonicalSignableBytes(
         version: Int,
@@ -149,6 +165,19 @@ object ZeroSignalProtocol {
         }
         return canonical.toByteArray(Charsets.UTF_8)
     }
+
+    /**
+     * Prepares a relay copy with decremented TTL and incremented hopCount, or returns null
+     * if the packet has reached TTL 0 and must not be forwarded further.
+     */
+    fun nextHopCopy(envelope: ProtocolEnvelope): ProtocolEnvelope? {
+        val safeTtl = envelope.ttl.coerceAtMost(MAX_MESH_TTL)
+        if (safeTtl <= 1) return null
+        return envelope.copy(
+            ttl = safeTtl - 1,
+            hopCount = (envelope.hopCount + 1).coerceAtMost(MAX_MESH_TTL),
+        )
+    }
 }
 
 data class DecodedBeacon(
@@ -160,6 +189,7 @@ data class DecodedBeacon(
     val supportsRfcomm: Boolean get() = (capabilities.toInt() and ZeroSignalProtocol.CAP_CLASSIC_RFCOMM.toInt()) != 0
     val advertisesPublicRooms: Boolean get() = (capabilities.toInt() and ZeroSignalProtocol.CAP_PUBLIC_ROOMS.toInt()) != 0
     val acceptsDirectChat: Boolean get() = (capabilities.toInt() and ZeroSignalProtocol.CAP_DIRECT_CHAT.toInt()) != 0
+    val supportsMeshRelay: Boolean get() = (capabilities.toInt() and ZeroSignalProtocol.CAP_MESH_RELAY.toInt()) != 0
 }
 
 @JsonClass(generateAdapter = true)
@@ -174,6 +204,9 @@ data class ProtocolEnvelope(
     val timestamp: Long,
     val payloadJson: String,
     val signature: String,
+    // Mutable routing metadata (excluded from canonical signature so relays preserve E2E auth)
+    val ttl: Int = ZeroSignalProtocol.DEFAULT_MESH_TTL,
+    val hopCount: Int = 0,
 )
 
 @JsonClass(generateAdapter = true)
@@ -184,6 +217,7 @@ data class HelloPayload(
     val ecdhPublicKey: String,
     val acceptsInvites: Boolean = true,
     val acceptsDirectMessages: Boolean = true,
+    val meshRelayEnabled: Boolean = true,
     val publicRooms: List<PublicRoomSummary> = emptyList(),
 )
 
@@ -217,6 +251,24 @@ data class InviteResponsePayload(
     val responderUsername: String,
     val responderAvatarId: String,
     val responderPublicKey: String,
+    val responderEcdhPublicKey: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class RoomKeyGrantPayload(
+    val roomId: String,
+    val ivBase64: String,
+    val encryptedRoomKeyBase64: String,
+    val senderEcdhPublicKeyBase64: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class MeshBroadcastPayload(
+    val messageId: String,
+    val channelTag: String = "nearby",
+    val senderUsername: String,
+    val senderAvatarId: String,
+    val text: String,
 )
 
 @JsonClass(generateAdapter = true)

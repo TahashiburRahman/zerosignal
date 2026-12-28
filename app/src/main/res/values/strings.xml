@@ -74,7 +74,12 @@
     <string name="settings_title">Settings</string>
     <string name="privacy_title">Privacy &amp; Security</string>
     <string name="about_title">About ZeroSignal</string>
-    <string name="about_iteration_note">First Iteration Android MVP: real Android Keystore cryptography, Room persistence, BLE advertising/scanning, GATT transport architecture, signed RBAC rooms, and invitations are implemented. Multi-hop mesh routing, Wi-Fi Direct transfers, and Windows interop remain on the roadmap and require two physical Bluetooth devices for radio verification.</string>
+    <string name="about_iteration_note">v1.3 Offline Mesh Edition: Android Keystore ECDSA P-256 identity, ECDH P-256 + HKDF-SHA256 + AES-256-GCM encryption, ECDH-wrapped ROOM_KEY_GRANT exchange, multi-hop BLE mesh relay with TTL/hop counters and store-and-forward buffer, signed #nearby/#alert/#help public broadcasts, optional foreground connectedDevice mesh service, emergency panic wipe, and Room v2 persistence. Physical 2–3 phone BLE radio testing is still required to verify real-world range and multi-hop delivery.</string>
+
+    <!-- Mesh Broadcast v1.3 -->
+    <string name="mesh_public_warning">Public mesh broadcast: NOT end-to-end encrypted. Anyone in BLE mesh range can read it. Messages are ECDSA-signed so sender identity cannot be forged. Use Rooms or Direct Chats for encrypted messages.</string>
+    <string name="mesh_empty_title">No mesh broadcasts yet</string>
+    <string name="mesh_empty_body">Send a signed message to #nearby, #alert, or #help. When other ZeroSignal phones pass within Bluetooth range, packets relay automatically up to 5 hops.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_invitations">Room Invitations</string>

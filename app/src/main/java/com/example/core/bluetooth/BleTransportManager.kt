@@ -55,15 +55,19 @@ import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Real offline Bluetooth Low Energy discovery, advertising, and framed GATT transport engine.
+ * Real offline Bluetooth Low Energy discovery, advertising, and multi-hop framed GATT transport.
  *
- * IMPORTANT:
+ * v1.3 Reverse-Engineered Real-Device Fixes:
+ * - Resolves links by BOTH `deviceId` AND rotating BLE RPA `bluetoothAddress`.
+ * - Echoes a signed `HELLO` reply on incoming handshakes (with cooldown) so both devices always
+ *   learn each other's verified username, ECDSA pubkey, and ECDH key.
+ * - Guards `requestMtu()` with a 1200ms fallback calling `discoverServices()` on OEM stacks
+ *   that swallow the MTU callback.
+ * - Supports `broadcastEnvelope()` for genuine multi-hop mesh flooding & store-and-forward replay.
  * - Zero fake peers. Zero simulated connections. Zero fabricated delivery ACKs.
- * - Only advertises non-sensitive protocol version, capability flags, and an 8-byte device hash prefix.
- * - All peer identities, invitations, admin events, and encrypted messages travel as signed
- *   ProtocolEnvelope JSON payloads fragmented into BLE GATT frames.
  */
 class BleTransportManager(
     private val context: Context,
@@ -79,20 +83,27 @@ class BleTransportManager(
     private val _nearbyPeers = MutableStateFlow<List<NearbyPeer>>(emptyList())
     val nearbyPeers: StateFlow<List<NearbyPeer>> = _nearbyPeers.asStateFlow()
 
-    private val _incomingEnvelopes = MutableSharedFlow<IncomingFrame>(extraBufferCapacity = 64)
+    private val _incomingEnvelopes = MutableSharedFlow<IncomingFrame>(extraBufferCapacity = 128)
     val incomingEnvelopes: SharedFlow<IncomingFrame> = _incomingEnvelopes.asSharedFlow()
 
-    // Active peer caches
+    private val _newPeerHandshaked = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val newPeerHandshaked: SharedFlow<String> = _newPeerHandshaked.asSharedFlow()
+
+    // Active peer caches indexed by both deviceId & RPA bluetoothAddress
     private val peersByAddress = ConcurrentHashMap<String, NearbyPeer>()
     private val addressByDeviceId = ConcurrentHashMap<String, String>()
+    private val deviceIdByAddress = ConcurrentHashMap<String, String>()
     private val clientGatts = ConcurrentHashMap<String, BluetoothGatt>()
     private val txCharacteristics = ConcurrentHashMap<String, BluetoothGattCharacteristic>()
     private val negotiatingMtus = ConcurrentHashMap<String, Int>()
+    private val mtuFallbackJobs = ConcurrentHashMap<String, Job>()
     private val serverSubscribedDevices = ConcurrentHashMap<String, BluetoothDevice>()
+    private val lastHelloReplyMs = ConcurrentHashMap<String, Long>()
 
-    // Per-sender frame reassembly buffers
+    // Per-sender frame reassembly buffers & replay deduplication
     private val reassemblyBuffers = ConcurrentHashMap<String, FrameReassembler>()
-    private val seenEventIds = LinkedHashMap<String, Long>(256, 0.75f, true)
+    private val seenEventIds = LinkedHashMap<String, Long>(512, 0.75f, true)
+    private val relayedCounter = AtomicInteger(0)
     private val sendMutex = Mutex()
 
     private var scanner: BluetoothLeScanner? = null
@@ -103,7 +114,9 @@ class BleTransportManager(
     private var helloEnvelopeProvider: (() -> ProtocolEnvelope?)? = null
     private var localDeviceId: String = ""
     private var localCapabilities: Byte =
-        (ZeroSignalProtocol.CAP_BLE_GATT.toInt() or ZeroSignalProtocol.CAP_DIRECT_CHAT.toInt()).toByte()
+        (ZeroSignalProtocol.CAP_BLE_GATT.toInt() or
+            ZeroSignalProtocol.CAP_DIRECT_CHAT.toInt() or
+            ZeroSignalProtocol.CAP_MESH_RELAY.toInt()).toByte()
 
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -125,14 +138,14 @@ class BleTransportManager(
     fun configureIdentity(
         deviceId: String,
         advertisePublicRooms: Boolean,
+        meshRelayEnabled: Boolean,
         helloProvider: () -> ProtocolEnvelope?,
     ) {
         localDeviceId = deviceId
         helloEnvelopeProvider = helloProvider
         var caps = ZeroSignalProtocol.CAP_BLE_GATT.toInt() or ZeroSignalProtocol.CAP_DIRECT_CHAT.toInt()
-        if (advertisePublicRooms) {
-            caps = caps or ZeroSignalProtocol.CAP_PUBLIC_ROOMS.toInt()
-        }
+        if (advertisePublicRooms) caps = caps or ZeroSignalProtocol.CAP_PUBLIC_ROOMS.toInt()
+        if (meshRelayEnabled) caps = caps or ZeroSignalProtocol.CAP_MESH_RELAY.toInt()
         localCapabilities = caps.toByte()
         if (!receiverRegistered) {
             try {
@@ -147,14 +160,25 @@ class BleTransportManager(
         refreshRadioState()
     }
 
+    fun setForegroundServiceRunning(running: Boolean) {
+        _transportStatus.update { it.copy(foregroundServiceRunning = running) }
+    }
+
+    fun recordRelayedPacket() {
+        val count = relayedCounter.incrementAndGet()
+        _transportStatus.update { it.copy(relayedPacketCount = count) }
+    }
+
     fun refreshRadioState(): BluetoothRadioState {
         val state = BluetoothPermissionHelper.evaluateRadioState(context)
         val detail = when (state) {
             BluetoothRadioState.READY -> when {
+                _transportStatus.value.foregroundServiceRunning ->
+                    "Mesh service active (screen-off capable)"
                 _transportStatus.value.discoveryState == DiscoveryState.SCANNING ->
-                    "Scanning for nearby ZeroSignal devices"
+                    "Scanning for nearby ZeroSignal mesh nodes"
                 _transportStatus.value.advertisingState == AdvertisingState.ADVERTISING ->
-                    "Visible to nearby ZeroSignal devices"
+                    "Visible to nearby ZeroSignal mesh nodes"
                 else -> "Bluetooth LE ready"
             }
             BluetoothRadioState.OFF -> "Bluetooth is turned off"
@@ -165,7 +189,7 @@ class BleTransportManager(
             it.copy(
                 radioState = state,
                 statusDetail = detail,
-                connectedPeerCount = clientGatts.size + serverSubscribedDevices.size,
+                connectedPeerCount = activeUniquePeerCount(),
             )
         }
         return state
@@ -231,7 +255,12 @@ class BleTransportManager(
             .setServiceUuid(ParcelUuid(ZeroSignalProtocol.SERVICE_UUID))
             .build()
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(
+                if (_transportStatus.value.foregroundServiceRunning)
+                    ScanSettings.SCAN_MODE_BALANCED
+                else
+                    ScanSettings.SCAN_MODE_LOW_LATENCY,
+            )
             .build()
 
         try {
@@ -239,7 +268,7 @@ class BleTransportManager(
             _transportStatus.update {
                 it.copy(
                     discoveryState = DiscoveryState.SCANNING,
-                    statusDetail = "Scanning for nearby ZeroSignal devices",
+                    statusDetail = "Scanning for nearby ZeroSignal mesh nodes",
                     lastError = null,
                 )
             }
@@ -286,9 +315,7 @@ class BleTransportManager(
 
         advertiser = adapter.bluetoothLeAdvertiser
         val leAdv = advertiser ?: run {
-            _transportStatus.update {
-                it.copy(advertisingState = AdvertisingState.UNSUPPORTED)
-            }
+            _transportStatus.update { it.copy(advertisingState = AdvertisingState.UNSUPPORTED) }
             return
         }
 
@@ -301,7 +328,7 @@ class BleTransportManager(
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
             .setConnectable(true)
             .setTimeout(0)
-            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .build()
 
         // Only broadcast service UUID + non-sensitive 10-byte service data
@@ -417,50 +444,83 @@ class BleTransportManager(
     }
 
     /**
-     * Sends a signed ProtocolEnvelope to a specific peer deviceId over an active BLE GATT link.
-     * Returns true ONLY if the BLE stack accepted all frame writes to an actively connected peer.
-     * Actual end-to-end delivery status requires a verified ACK envelope from the recipient.
+     * Sends a signed ProtocolEnvelope to a peer by deviceId across ANY active BLE link
+     * (resolving Android rotating RPA addresses transparently).
      */
     @SuppressLint("MissingPermission")
     suspend fun sendEnvelope(targetDeviceId: String, envelope: ProtocolEnvelope): Boolean =
         sendMutex.withLock {
             if (!BluetoothPermissionHelper.hasConnectPermission(context)) return@withLock false
-            val address = addressByDeviceId[targetDeviceId] ?: return@withLock false
-            val jsonBytes = envelopeAdapter.toJson(envelope).toByteArray(Charsets.UTF_8)
-            if (jsonBytes.size > ZeroSignalProtocol.MAX_ENVELOPE_BYTES) return@withLock false
-
-            val mtu = negotiatingMtus[address] ?: 23
-            val maxChunkPayload = (mtu - 3).coerceAtLeast(20)
-            val frames = ZeroSignalProtocol.chunkPayload(jsonBytes, maxChunkPayload)
-
-            // Prefer outbound client GATT write to peer's RX characteristic
-            val gatt = clientGatts[address]
-            val rxChar = txCharacteristics[address]
-            if (gatt != null && rxChar != null) {
-                for (frame in frames) {
-                    val ok = writeCharacteristicCompat(gatt, rxChar, frame)
-                    if (!ok) return@withLock false
-                    delay(20L)
-                }
-                return@withLock true
-            }
-
-            // Fallback: notify peer subscribed to our GATT server TX characteristic
-            val server = gattServer
-            val subscribed = serverSubscribedDevices[address]
-            val serverTx = server?.getService(ZeroSignalProtocol.SERVICE_UUID)
-                ?.getCharacteristic(ZeroSignalProtocol.CHAR_TX_UUID)
-            if (server != null && subscribed != null && serverTx != null) {
-                for (frame in frames) {
-                    val ok = notifyCharacteristicCompat(server, subscribed, serverTx, frame)
-                    if (!ok) return@withLock false
-                    delay(20L)
-                }
-                return@withLock true
-            }
-
-            false
+            val targetAddress = addressByDeviceId[targetDeviceId] ?: return@withLock false
+            sendEnvelopeToAddressLocked(targetAddress, envelope)
         }
+
+    /**
+     * Broadcasts an envelope to all currently connected BLE peers (for multi-hop mesh relay
+     * and `#nearby` public emergency broadcasts), optionally excluding the originating sender.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun broadcastEnvelope(
+        envelope: ProtocolEnvelope,
+        excludeAddress: String? = null,
+        excludeDeviceId: String? = null,
+    ): Int = sendMutex.withLock {
+        if (!BluetoothPermissionHelper.hasConnectPermission(context)) return@withLock 0
+        val allAddresses = (clientGatts.keys + serverSubscribedDevices.keys).toSet()
+        val seenDevices = mutableSetOf<String>()
+        var sentCount = 0
+        for (addr in allAddresses) {
+            if (addr == excludeAddress) continue
+            val devId = deviceIdByAddress[addr]
+            if (devId != null && devId == excludeDeviceId) continue
+            if (devId != null && !seenDevices.add(devId)) continue
+            if (sendEnvelopeToAddressLocked(addr, envelope)) {
+                sentCount++
+            }
+        }
+        sentCount
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun sendEnvelopeToAddressLocked(
+        address: String,
+        envelope: ProtocolEnvelope,
+    ): Boolean {
+        val jsonBytes = envelopeAdapter.toJson(envelope).toByteArray(Charsets.UTF_8)
+        if (jsonBytes.size > ZeroSignalProtocol.MAX_ENVELOPE_BYTES) return false
+
+        val mtu = negotiatingMtus[address] ?: 23
+        val maxChunkPayload = (mtu - 3).coerceAtLeast(20)
+        val frames = ZeroSignalProtocol.chunkPayload(jsonBytes, maxChunkPayload)
+
+        // Prefer outbound client GATT write to peer's RX characteristic
+        val gatt = clientGatts[address]
+        val rxChar = txCharacteristics[address]
+        if (gatt != null && rxChar != null) {
+            for (frame in frames) {
+                val ok = writeCharacteristicCompat(gatt, rxChar, frame)
+                if (!ok) return false
+                delay(18L)
+            }
+            return true
+        }
+
+        // Fallback: notify peer subscribed to our GATT server TX characteristic
+        val server = gattServer
+        val subscribed = serverSubscribedDevices[address]
+        val serverTx = server?.getService(ZeroSignalProtocol.SERVICE_UUID)
+            ?.getCharacteristic(ZeroSignalProtocol.CHAR_TX_UUID)
+        if (server != null && subscribed != null && serverTx != null) {
+            for (frame in frames) {
+                val ok = notifyCharacteristicCompat(server, subscribed, serverTx, frame)
+                if (!ok) return false
+                delay(18L)
+            }
+            return true
+        }
+
+        return false
+    }
 
     fun isPeerReachable(deviceId: String): Boolean {
         val address = addressByDeviceId[deviceId] ?: return false
@@ -474,7 +534,10 @@ class BleTransportManager(
             null
         } ?: return
 
+        val wasNewHandshake = !addressByDeviceId.containsKey(envelope.senderDeviceId)
         addressByDeviceId[envelope.senderDeviceId] = fromAddress
+        deviceIdByAddress[fromAddress] = envelope.senderDeviceId
+
         val existing = peersByAddress[fromAddress]
         val updated = NearbyPeer(
             deviceId = envelope.senderDeviceId,
@@ -494,6 +557,26 @@ class BleTransportManager(
         )
         peersByAddress[fromAddress] = updated
         emitPeers()
+
+        // Immediately echo our HELLO back so both devices learn each other's verified identity
+        val now = System.currentTimeMillis()
+        val lastSent = lastHelloReplyMs[fromAddress] ?: 0L
+        if (now - lastSent > 15_000L) {
+            lastHelloReplyMs[fromAddress] = now
+            val reply = helloEnvelopeProvider?.invoke()
+            if (reply != null) {
+                scope.launch {
+                    sendMutex.withLock {
+                        sendEnvelopeToAddressLocked(fromAddress, reply)
+                    }
+                }
+            }
+        }
+
+        if (wasNewHandshake) {
+            _newPeerHandshaked.tryEmit(envelope.senderDeviceId)
+        }
+        _transportStatus.update { it.copy(connectedPeerCount = activeUniquePeerCount()) }
     }
 
     fun markPeerBlocked(deviceId: String, blocked: Boolean) {
@@ -508,6 +591,8 @@ class BleTransportManager(
         stopScanning()
         stopAdvertising()
         pruneJob?.cancel()
+        mtuFallbackJobs.values.forEach { it.cancel() }
+        mtuFallbackJobs.clear()
         if (BluetoothPermissionHelper.hasConnectPermission(context)) {
             clientGatts.values.forEach { gatt ->
                 try {
@@ -539,11 +624,16 @@ class BleTransportManager(
         }
     }
 
+    private fun activeUniquePeerCount(): Int {
+        val addresses = (clientGatts.keys + serverSubscribedDevices.keys).toSet()
+        return addresses.map { addr -> deviceIdByAddress[addr] ?: addr }.toSet().size
+    }
+
     private fun startPruneLoop() {
         pruneJob?.cancel()
         pruneJob = scope.launch {
             while (true) {
-                delay(10_000L)
+                delay(12_000L)
                 val now = System.currentTimeMillis()
                 val staleKeys = peersByAddress.entries
                     .filter { (addr, peer) ->
@@ -555,6 +645,7 @@ class BleTransportManager(
                 if (staleKeys.isNotEmpty()) {
                     staleKeys.forEach { key ->
                         val removed = peersByAddress.remove(key)
+                        deviceIdByAddress.remove(key)
                         removed?.let { addressByDeviceId.remove(it.deviceId) }
                     }
                     emitPeers()
@@ -567,13 +658,12 @@ class BleTransportManager(
         val existing = peersByAddress[address] ?: return
         peersByAddress[address] = existing.copy(connectionState = state, lastSeenAt = System.currentTimeMillis())
         emitPeers()
-        _transportStatus.update {
-            it.copy(connectedPeerCount = clientGatts.size + serverSubscribedDevices.size)
-        }
+        _transportStatus.update { it.copy(connectedPeerCount = activeUniquePeerCount()) }
     }
 
     private fun emitPeers() {
         _nearbyPeers.value = peersByAddress.values
+            .distinctBy { it.deviceId }
             .sortedByDescending { it.lastSeenAt }
     }
 
@@ -590,6 +680,9 @@ class BleTransportManager(
         } catch (_: Exception) {
             return
         } ?: return
+
+        // Ignore packets originated by ourselves that looped back across the mesh
+        if (localDeviceId.isNotEmpty() && envelope.senderDeviceId == localDeviceId) return
 
         // Replay / duplicate protection
         synchronized(seenEventIds) {
@@ -659,7 +752,8 @@ class BleTransportManager(
 
             val existing = peersByAddress[address]
             val peerId = existing?.deviceId ?: decoded.deviceIdPrefix
-            addressByDeviceId[peerId] = address
+            addressByDeviceId.putIfAbsent(peerId, address)
+            deviceIdByAddress.putIfAbsent(address, peerId)
             val peer = (existing ?: NearbyPeer(
                 deviceId = peerId,
                 bluetoothAddress = address,
@@ -676,7 +770,6 @@ class BleTransportManager(
             peersByAddress[address] = peer
             emitPeers()
 
-            // Automatically negotiate GATT handshake with newly discovered compatible peers
             if (existing == null) {
                 connectToPeer(peer)
             }
@@ -718,13 +811,27 @@ class BleTransportManager(
             val address = gatt.device.address
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    mtuFallbackJobs[address]?.cancel()
+                    // Fallback if OEM Bluetooth stack stalls requestMtu callback
+                    mtuFallbackJobs[address] = scope.launch {
+                        delay(1_200L)
+                        try {
+                            gatt.discoverServices()
+                        } catch (_: Exception) {
+                        }
+                    }
                     try {
-                        gatt.requestMtu(247)
+                        gatt.requestMtu(512)
                     } catch (_: Exception) {
-                        gatt.discoverServices()
+                        mtuFallbackJobs[address]?.cancel()
+                        try {
+                            gatt.discoverServices()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    mtuFallbackJobs.remove(address)?.cancel()
                     clientGatts.remove(address)
                     txCharacteristics.remove(address)
                     try {
@@ -738,7 +845,9 @@ class BleTransportManager(
 
         @SuppressLint("MissingPermission")
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            negotiatingMtus[gatt.device.address] = mtu
+            val address = gatt.device.address
+            mtuFallbackJobs.remove(address)?.cancel()
+            negotiatingMtus[address] = mtu
             try {
                 gatt.discoverServices()
             } catch (_: Exception) {
@@ -777,12 +886,9 @@ class BleTransportManager(
             val hello = helloEnvelopeProvider?.invoke()
             if (hello != null && rxChar != null) {
                 scope.launch {
-                    val bytes = envelopeAdapter.toJson(hello).toByteArray(Charsets.UTF_8)
-                    val mtu = negotiatingMtus[address] ?: 23
-                    val frames = ZeroSignalProtocol.chunkPayload(bytes, (mtu - 3).coerceAtLeast(20))
-                    for (frame in frames) {
-                        writeCharacteristicCompat(gatt, rxChar, frame)
-                        delay(20L)
+                    delay(120L)
+                    sendMutex.withLock {
+                        sendEnvelopeToAddressLocked(address, hello)
                     }
                 }
             }
@@ -831,9 +937,7 @@ class BleTransportManager(
         ) {
             if (descriptor.uuid == ZeroSignalProtocol.CCCD_UUID) {
                 serverSubscribedDevices[device.address] = device
-                _transportStatus.update {
-                    it.copy(connectedPeerCount = clientGatts.size + serverSubscribedDevices.size)
-                }
+                _transportStatus.update { it.copy(connectedPeerCount = activeUniquePeerCount()) }
                 if (responseNeeded) {
                     gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, value)
                 }

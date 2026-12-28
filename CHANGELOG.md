@@ -2,6 +2,29 @@
 
 All notable changes to ZeroSignal are documented in this file.
 
+## [v1.3.0] - 2026-12-28
+
+### Added
+- **Multi-Hop BLE Mesh Relay (Bitchat / Bridgefy style):** Added `ttl` and `hopCount` routing metadata excluded from canonical ECDSA signing bytes so relay nodes decrement TTL (default `5`, max `7`) and forward opaque packets without breaking E2E authenticity.
+- **Store-and-Forward Buffer:** Added persistent `mesh_packets` Room table (6-hour expiry, 150-packet cap) that automatically flushes queued envelopes when new peers complete handshake.
+- **Public Local Mesh Broadcasts (`#nearby`, `#alert`, `#help`):** New `MeshBroadcastScreen` with channel filters, verified ECDSA badges, hop/TTL indicators, 280-char composer, and explicit unencrypted public broadcast warning banner.
+- **Real `ROOM_KEY_GRANT` Exchange:** Inviter now encrypts the real 256-bit room key via ECDH P-256 (`ZeroSignal-v1-RoomKeyGrant`) upon accepted `INVITE_RESPONSE`; invitee verifies admin sender before unwrapping and sealing into Android Keystore.
+- **Screen-Off Mesh Service:** Optional `MeshForegroundService` (`foregroundServiceType="connectedDevice"`) with persistent notification and Stop action.
+- **Emergency Panic Wipe:** One-tap confirmed action in Privacy & Security that immediately halts BLE/foreground service and erases local rooms, chats, broadcasts, mesh buffer, and block lists.
+- **Adaptive Monochrome Launcher Icon & Web Favicon:** Added `ic_launcher_monochrome.xml` for Android 13+ themed icons and generated `website/assets/icon.png` for the GitHub Pages site.
+
+### Fixed
+- **Dual RPA / `deviceId` Link Indexing:** Resolved real-device GATT client/server mismatch caused by rotating Bluetooth Random Private Addresses.
+- **Two-Way `HELLO` Echo:** GATT server now echoes own signed `HELLO` (15s per-address cooldown) so both phones learn each other's verified identity and ECDH key.
+- **OEM MTU Negotiation Stall:** Added 1200ms fallback to `discoverServices()` when Android vendor stacks stall `requestMtu(512)`.
+- **Self-Loop Suppression & Peer Deduplication:** Ignored self-originated envelopes and deduplicated emitted nearby peers by `deviceId`.
+- **Database Migration:** Upgraded Room schema to `version = 2` with lossless `MIGRATION_1_2`.
+
+### Changed
+- Bumped Android version to `1.3` (`versionCode = 3`).
+- Updated website (`website/index.html`), architecture docs, shared protocol spec (`zerosignal_protocol_v1.json`), and About screen to reflect v1.3 capabilities and honest physical-hardware verification status.
+- Added `release: [published]` trigger to `.github/workflows/android-build-release.yml`.
+
 ## [v1.1.0] - 2026-12-28
 
 ### Changed

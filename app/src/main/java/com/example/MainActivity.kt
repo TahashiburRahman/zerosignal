@@ -57,6 +57,7 @@ import com.example.ui.screens.ChatsScreen
 import com.example.ui.screens.CreateRoomScreen
 import com.example.ui.screens.DirectChatScreen
 import com.example.ui.screens.InvitationsScreen
+import com.example.ui.screens.MeshBroadcastScreen
 import com.example.ui.screens.NearbyScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PrivacySecurityScreen
@@ -78,6 +79,7 @@ object Routes {
     const val ROOM_CHAT = "room_chat/{roomId}"
     const val ROOM_DETAIL = "room_detail/{roomId}"
     const val DIRECT_CHAT = "direct_chat/{peerId}"
+    const val MESH_BROADCAST = "mesh_broadcast"
     const val PRIVACY_SECURITY = "privacy_security"
     const val ABOUT = "about"
 
@@ -276,6 +278,27 @@ private fun ZeroSignalMainApp(viewModel: ZeroSignalViewModel) {
                                 onOpenInvites = {
                                     navController.navigate(Routes.INVITATIONS) { launchSingleTop = true }
                                 },
+                                onOpenMeshBroadcast = {
+                                    navController.navigate(Routes.MESH_BROADCAST) { launchSingleTop = true }
+                                },
+                                onToggleBackgroundService = { enabled ->
+                                    viewModel.setBackgroundMeshService(enabled)
+                                },
+                            )
+                        }
+
+                        composable(Routes.MESH_BROADCAST) {
+                            MeshBroadcastScreen(
+                                broadcasts = uiState.meshBroadcasts,
+                                connectedPeerCount = uiState.transportStatus.connectedPeerCount,
+                                relayedPacketCount = uiState.transportStatus.relayedPacketCount,
+                                bufferedPacketCount = uiState.bufferedMeshPackets,
+                                meshRelayEnabled = uiState.settings.meshRelayEnabled,
+                                localDeviceId = uiState.profile?.deviceId.orEmpty(),
+                                onBack = { navController.popBackStack() },
+                                onSendBroadcast = { channelTag, text ->
+                                    viewModel.sendMeshBroadcast(channelTag, text)
+                                },
                             )
                         }
 
@@ -405,6 +428,7 @@ private fun ZeroSignalMainApp(viewModel: ZeroSignalViewModel) {
                                 onUpdateProfile = { name, avatar -> viewModel.updateProfile(name, avatar) },
                                 onSetThemeMode = { viewModel.setThemeMode(it) },
                                 onSetNotifications = { viewModel.setNotificationsEnabled(it) },
+                                onSetMeshRelay = { viewModel.setMeshRelayEnabled(it) },
                                 onOpenPrivacySecurity = { navController.navigate(Routes.PRIVACY_SECURITY) },
                                 onOpenAbout = { navController.navigate(Routes.ABOUT) },
                             )
@@ -413,13 +437,21 @@ private fun ZeroSignalMainApp(viewModel: ZeroSignalViewModel) {
                         composable(Routes.PRIVACY_SECURITY) {
                             PrivacySecurityScreen(
                                 profile = uiState.profile,
+                                settings = uiState.settings,
                                 blockedUsers = uiState.blockedUsers,
                                 onBack = { navController.popBackStack() },
                                 onUpdatePolicies = { disc, vis, inv, con ->
                                     viewModel.updatePrivacyPolicies(disc, vis, inv, con)
                                 },
+                                onSetMeshRelay = { viewModel.setMeshRelayEnabled(it) },
+                                onSetBackgroundMeshService = { viewModel.setBackgroundMeshService(it) },
                                 onUnblock = { viewModel.unblockUser(it) },
                                 onWipeLocalData = { viewModel.wipeAllLocalData() },
+                                onEmergencyPanicWipe = {
+                                    viewModel.emergencyPanicWipe {
+                                        navController.popBackStack(Routes.NEARBY, inclusive = false)
+                                    }
+                                },
                             )
                         }
 

@@ -23,9 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
@@ -89,6 +91,8 @@ fun NearbyScreen(
     onBlockPeer: (NearbyPeer) -> Unit,
     onOpenRooms: () -> Unit,
     onOpenInvites: () -> Unit,
+    onOpenMeshBroadcast: () -> Unit,
+    onToggleBackgroundService: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extras = LocalSignalExtras.current
@@ -304,7 +308,82 @@ fun NearbyScreen(
                                 modifier = Modifier.testTag("nearby_visibility_switch"),
                             )
                         }
+
+                        Spacer(Modifier.height(8.dp))
+                        // Optional screen-off connectedDevice foreground mesh service
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Hub,
+                                contentDescription = null,
+                                tint = if (uiState.settings.backgroundMeshService) extras.liveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Screen-Off Mesh Relay", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Relayed: ${status.relayedPacketCount} · Buffered: ${uiState.bufferedMeshPackets}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = uiState.settings.backgroundMeshService,
+                                onCheckedChange = onToggleBackgroundService,
+                                modifier = Modifier.testTag("nearby_bg_mesh_switch"),
+                            )
+                        }
                     }
+                }
+            }
+        }
+
+        // Bitchat / Bridgefy-inspired public local mesh broadcast quick launch
+        item {
+            Surface(
+                onClick = onOpenMeshBroadcast,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("nearby_mesh_broadcast_card"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Campaign,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "#nearby · #alert · #help Mesh",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "${uiState.meshBroadcasts.size} public message(s) · Multi-hop relay ${if (uiState.settings.meshRelayEnabled) "ON" else "OFF"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    StatusPill(
+                        label = "OPEN",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    )
                 }
             }
         }

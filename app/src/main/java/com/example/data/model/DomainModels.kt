@@ -74,6 +74,8 @@ data class TransportStatus(
     val discoveryState: DiscoveryState = DiscoveryState.IDLE,
     val advertisingState: AdvertisingState = AdvertisingState.IDLE,
     val connectedPeerCount: Int = 0,
-    val statusDetail: String = "Ready for offline discovery",
+    val relayedPacketCount: Int = 0,
+    val foregroundServiceRunning: Boolean = false,
+    val statusDetail: String = "Ready for offline mesh discovery",
     val lastError: String? = null,
 )

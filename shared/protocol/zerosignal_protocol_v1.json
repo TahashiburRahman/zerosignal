@@ -1,6 +1,7 @@
 {
   "protocolName": "ZeroSignal",
   "protocolVersion": 1,
+  "protocolRevision": "1.3",
   "tagline": "ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.",
   "uuids": {
     "serviceUuid": "7e50516a-0001-4a3b-9c2d-8f0e1a2b3c4d",
@@ -14,14 +15,23 @@
     "totalBytes": 10,
     "fields": [
       { "name": "version", "offset": 0, "length": 1, "description": "Protocol version uint8 (1)" },
-      { "name": "capabilities", "offset": 1, "length": 1, "flags": { "0x01": "BLE_GATT", "0x02": "CLASSIC_RFCOMM", "0x04": "PUBLIC_ROOMS", "0x08": "DIRECT_CHAT" } },
+      { "name": "capabilities", "offset": 1, "length": 1, "flags": { "0x01": "BLE_GATT", "0x02": "CLASSIC_RFCOMM", "0x04": "PUBLIC_ROOMS", "0x08": "DIRECT_CHAT", "0x10": "MESH_RELAY" } },
       { "name": "deviceIdPrefix", "offset": 2, "length": 8, "description": "First 8 bytes of SHA-256(ECDSA-P256 public key)" }
     ],
     "privacyRule": "Never include plaintext usernames, room names, or private keys in BLE advertisements."
   },
+  "mesh": {
+    "defaultTtl": 5,
+    "maxTtl": 7,
+    "storeTtlMs": 21600000,
+    "maxBufferPackets": 150,
+    "maxBroadcastLength": 280,
+    "mutableUnsignedFields": ["ttl", "hopCount"]
+  },
   "cryptography": {
     "deviceIdentity": "ECDSA P-256 (secp256r1) with SHA256withECDSA",
     "directKeyAgreement": "ECDH P-256 -> HKDF-SHA256 (salt='ZeroSignalSaltV1', info='ZeroSignal-v1-Direct')",
+    "roomKeyGrantAgreement": "ECDH P-256 -> HKDF-SHA256 (salt='ZeroSignalSaltV1', info='ZeroSignal-v1-RoomKeyGrant')",
     "messageEncryption": "AES-256-GCM (12-byte random IV, 128-bit authentication tag)",
     "localSecretWrapping": "Android Keystore AES-256-GCM / Windows DPAPI or CNG",
     "canonicalSigningFormat": "ZS1|{version}|{type}|{eventId}|{senderDeviceId}|{recipientDeviceId}|{roomId}|{timestamp}|{payloadJson}"
@@ -35,9 +45,11 @@
     "HELLO",
     "INVITE",
     "INVITE_RESPONSE",
+    "ROOM_KEY_GRANT",
     "ROOM_EVENT",
     "ROOM_MESSAGE",
     "DIRECT_MESSAGE",
+    "MESH_BROADCAST",
     "ACK",
     "SYNC_REQUEST",
     "SYNC_RESPONSE"

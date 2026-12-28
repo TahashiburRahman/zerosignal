@@ -60,7 +60,7 @@
       }
 
       if (!data) {
-        // Keep the verified v1.1.0 HTML fallback button intact if GitHub API rate-limits
+        // Keep the HTML fallback button intact if GitHub API rate-limits
         return;
       }
 
@@ -69,7 +69,7 @@
         renderRelease(data, apk, sum);
       }
     } catch {
-      // Keep the verified v1.1.0 HTML fallback button intact if blocked by extensions/network
+      // Keep the HTML fallback button intact if blocked by extensions/network
     }
   }
 

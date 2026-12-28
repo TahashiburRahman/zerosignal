@@ -7,6 +7,7 @@ import com.example.data.local.AppSettingsEntity
 import com.example.data.local.BlockedUserEntity
 import com.example.data.local.DirectConversationEntity
 import com.example.data.local.InvitationEntity
+import com.example.data.local.MeshBroadcastEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.RoomEntity
 import com.example.data.local.RoomEventEntity
@@ -40,6 +41,8 @@ data class ZeroSignalUiState(
     val nearbyPeers: List<NearbyPeer> = emptyList(),
     val transportStatus: TransportStatus = TransportStatus(),
     val totalUnreadMessages: Int = 0,
+    val meshBroadcasts: List<MeshBroadcastEntity> = emptyList(),
+    val bufferedMeshPackets: Int = 0,
 )
 
 class ZeroSignalViewModel(
@@ -71,7 +74,18 @@ class ZeroSignalViewModel(
         SecondaryData(directChats, blocked, peers, status)
     }
 
-    val uiState: StateFlow<ZeroSignalUiState> = combine(baseDataFlow, secondaryDataFlow) { base, sec ->
+    private val meshDataFlow = combine(
+        repository.meshBroadcastsFlow,
+        repository.bufferedPacketsCountFlow,
+    ) { broadcasts, bufferedCount ->
+        broadcasts to bufferedCount
+    }
+
+    val uiState: StateFlow<ZeroSignalUiState> = combine(
+        baseDataFlow,
+        secondaryDataFlow,
+        meshDataFlow,
+    ) { base, sec, mesh ->
         val blockedIds = sec.blocked.map { it.deviceId }.toSet()
         val roomItems = base.rooms.map { room ->
             val memberCount = base.members.count { it.roomId == room.roomId }
@@ -96,6 +110,8 @@ class ZeroSignalViewModel(
             nearbyPeers = sec.peers.map { it.copy(isBlocked = it.deviceId in blockedIds) },
             transportStatus = sec.status,
             totalUnreadMessages = unreadRooms + unreadDirect,
+            meshBroadcasts = mesh.first,
+            bufferedMeshPackets = mesh.second,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -297,6 +313,38 @@ class ZeroSignalViewModel(
         viewModelScope.launch {
             repository.wipeAllLocalData()
             _events.tryEmit("Local rooms, chats, and invitations wiped. Device identity kept.")
+        }
+    }
+
+    fun sendMeshBroadcast(channelTag: String, text: String) {
+        viewModelScope.launch {
+            emitResult(repository.sendMeshBroadcast(channelTag, text))
+        }
+    }
+
+    fun setMeshRelayEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(meshRelayEnabled = enabled) }
+            _events.tryEmit(
+                if (enabled) "Multi-hop mesh relay enabled"
+                else "Multi-hop mesh relay paused (direct links only)",
+            )
+        }
+    }
+
+    fun setBackgroundMeshService(enabled: Boolean) {
+        repository.setBackgroundMeshService(enabled)
+        _events.tryEmit(
+            if (enabled) "Screen-off mesh service started"
+            else "Screen-off mesh service stopped",
+        )
+    }
+
+    fun emergencyPanicWipe(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.emergencyPanicWipe()
+            _events.tryEmit("Emergency wipe complete: radio stopped, mesh buffer & chats erased.")
+            onDone()
         }
     }
 

@@ -14,6 +14,7 @@ class AppContainer(application: Application) {
     val notificationHelper: LocalNotificationHelper by lazy { LocalNotificationHelper(application) }
     val repository: ZeroSignalRepository by lazy {
         ZeroSignalRepository(
+            context = application,
             db = database,
             crypto = cryptoIdentityManager,
             transport = bleTransportManager,
