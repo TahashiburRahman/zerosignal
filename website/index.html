@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <base href="/zerosignal/" />
+  <title>ZeroSignal — Offline Encrypted Peer-to-Peer Messaging</title>
+  <meta name="description" content="ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION. Discover nearby ZeroSignal users, create rooms, invite others, and communicate directly over Bluetooth with end-to-end encryption." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/zerosignal/" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>ZeroSignal</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/TahashiburRahman/zerosignal" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="badge">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            OFFLINE-FIRST · OPEN SOURCE
+          </div>
+          <h1>ZERO SIGNAL.<br />ZERO INTERNET.<br /><span class="accent">DIRECT CONNECTION.</span></h1>
+          <p class="lead">
+            ZeroSignal lets nearby devices discover each other, create encrypted chat rooms,
+            exchange signed invitations, and message directly over Bluetooth—with no internet,
+            no SIM card, no cloud accounts, and no central servers.
+          </p>
+          <div class="hero-actions">
+            <a id="hero-download-btn" href="#download" class="btn btn-primary">Download Android APK</a>
+            <a href="https://github.com/TahashiburRahman/zerosignal" target="_blank" rel="noopener noreferrer" class="btn btn-outline">View Source on GitHub</a>
+          </div>
+          <p id="hero-release-meta" class="mono-meta">Checking latest GitHub Release...</p>
+        </div>
+
+        <div class="hero-card" aria-hidden="true">
+          <div class="radar">
+            <div class="ring r1"></div>
+            <div class="ring r2"></div>
+            <div class="ring r3"></div>
+            <div class="sweep"></div>
+            <div class="node center"></div>
+            <div class="node peer p1"></div>
+            <div class="node peer p2"></div>
+          </div>
+          <div class="telemetry">
+            <span>SERVICE UUID</span>
+            <code>7e50516a-0001-4a3b-9c2d-8f0e1a2b3c4d</code>
+            <span>CIPHER</span>
+            <code>ECDSA P-256 · ECDH · AES-256-GCM</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <h2 class="section-title">Built for genuine offline communication</h2>
+        <div class="card-grid">
+          <article class="card">
+            <h3>Nearby BLE Discovery</h3>
+            <p>Broadcasts only a minimal 10-byte protocol beacon (version, capability flags, and truncated hash prefix). Plaintext usernames are never leaked in BLE advertisements.</p>
+          </article>
+          <article class="card">
+            <h3>Cryptographic Rooms</h3>
+            <p>Create private or publicly discoverable rooms. Creators automatically become administrators, signing membership updates, removals, and role transfers.</p>
+          </article>
+          <article class="card">
+            <h3>Consent-Based Invitations</h3>
+            <p>No one is added without explicit acceptance. Incoming invites show room details, inviter identity, expiry timer, and Accept / Decline actions.</p>
+          </article>
+          <article class="card">
+            <h3>Honest Delivery States</h3>
+            <p>Messages move through Sending, Sent, Delivered, or Failed—and are only marked Delivered after receiving a real signed ACK from the recipient device.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="section section-alt">
+      <div class="container">
+        <h2 class="section-title">Hardware-backed security by default</h2>
+        <div class="card-grid three">
+          <article class="card">
+            <span class="mono-tag">IDENTITY</span>
+            <h3>Android Keystore ECDSA</h3>
+            <p>No email, phone number, or password. A NIST P-256 identity key pair is generated locally and never leaves your hardware keystore.</p>
+          </article>
+          <article class="card">
+            <span class="mono-tag">ENCRYPTION</span>
+            <h3>End-to-End AES-256-GCM</h3>
+            <p>Direct chats derive session keys with ECDH P-256 + HKDF-SHA256. Group room keys are sealed locally with Android Keystore.</p>
+          </article>
+          <article class="card">
+            <span class="mono-tag">ZERO CLOUD</span>
+            <h3>Local Room Storage</h3>
+            <p>All rooms, members, invitations, event audit logs, and conversations live solely on your device in local SQLite storage.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="container">
+        <h2 class="section-title">Downloads &amp; Releases</h2>
+        <p class="section-subtitle">
+          Official binaries are published exclusively through GitHub Releases with SHA-256 checksums.
+        </p>
+
+        <div class="download-grid">
+          <article class="card download-card">
+            <div class="card-header">
+              <span class="mono-tag green">ANDROID 10+ (API 24+)</span>
+              <span id="android-version-pill" class="pill">Checking...</span>
+            </div>
+            <h3>ZeroSignal for Android</h3>
+            <p id="android-release-notes">Fetching the latest published release from GitHub...</p>
+            <div class="download-actions">
+              <a id="android-apk-btn" class="btn btn-primary disabled" aria-disabled="true">Coming Soon — Awaiting Release</a>
+              <a id="android-checksum-btn" class="btn btn-outline btn-sm hidden" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+            </div>
+            <p class="hint">Requires Bluetooth LE hardware. Enable “Install unknown apps” to sideload the APK.</p>
+          </article>
+
+          <article class="card download-card">
+            <div class="card-header">
+              <span class="mono-tag">WINDOWS 10/11 (X64)</span>
+              <span class="pill">ROADMAP</span>
+            </div>
+            <h3>ZeroSignal for Windows</h3>
+            <p>Native C# / .NET / WinUI 3 client using Windows Bluetooth APIs and the shared ZeroSignal v1 wire protocol.</p>
+            <div class="download-actions">
+              <span class="btn btn-outline disabled" aria-disabled="true">Coming Soon</span>
+            </div>
+            <p class="hint">Planned after real-device verification of the Android MVP.</p>
+          </article>
+        </div>
+
+        <div class="install-box">
+          <h4>Install &amp; Verify Latest Release</h4>
+          <ol>
+            <li>Open the latest APK release on <a href="https://github.com/TahashiburRahman/zerosignal/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.</li>
+            <li>Download the <code>.apk</code> and <code>SHA256SUMS.txt</code> files.</li>
+            <li>Verify checksum: <code>sha256sum -c SHA256SUMS.txt</code></li>
+            <li>Install on two Android devices with Bluetooth enabled to discover each other directly.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section section-alt">
+      <div class="container faq-list">
+        <h2 class="section-title">FAQ</h2>
+        <details open>
+          <summary>Does ZeroSignal require internet or a SIM card?</summary>
+          <p>No. Discovery and message transport run directly between nearby devices over Bluetooth Low Energy with no central servers or online accounts.</p>
+        </details>
+        <details>
+          <summary>Is multi-hop mesh networking active yet?</summary>
+          <p>Not in the first iteration. Direct peer-to-peer communication comes first. Multi-hop relaying and Wi-Fi Direct large file transfers are on the roadmap and will require explicit user consent.</p>
+        </details>
+        <details>
+          <summary>Why does the Android download show Coming Soon?</summary>
+          <p>We never publish fake download URLs. As soon as a version tag (e.g. <code>v1.0.0</code>) is pushed to GitHub, GitHub Actions builds the APK, generates checksums, publishes the Release, and this page automatically activates the real download link.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>ZeroSignal</strong> · Developed by Tahashibur Rahman
+        <div class="mono-meta">ZERO SIGNAL. ZERO INTERNET. DIRECT CONNECTION.</div>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/TahashiburRahman/zerosignal" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/TahashiburRahman/zerosignal/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/js/main.js"></script>
+</body>
+</html>
