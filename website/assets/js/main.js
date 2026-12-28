@@ -13,7 +13,7 @@
     versionPill.textContent = "COMING SOON";
     releaseNotes.textContent =
       reason ||
-      "No published Android APK release is available yet. Push a version tag (e.g. v1.0.0) to trigger automatic GitHub Release builds.";
+      "No published Android APK release is available yet. Push a version tag (e.g. v1.1.0) to trigger automatic GitHub Release builds.";
     heroMeta.textContent = "No published APK release yet · Coming soon via GitHub Releases";
   }
 
